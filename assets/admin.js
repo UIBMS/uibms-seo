@@ -15,6 +15,9 @@
                     const visible = (scope === 'both' && (local || service)) || (scope === 'local' && local) || (scope === 'service' && service);
                     row.hidden = !visible;
                     row.classList.toggle('hidden', !visible);
+                    row.querySelectorAll('input, select, textarea, button').forEach((field) => {
+                        field.disabled = !visible;
+                    });
                 });
             };
             identity.addEventListener('change', updateBusiness);

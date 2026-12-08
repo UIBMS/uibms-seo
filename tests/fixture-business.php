@@ -3,7 +3,7 @@
 if (home_url('/') !== 'http://127.0.0.1:8080/') {
     throw new RuntimeException('Disposable local site required.');
 }
-require_once dirname(__DIR__) . '/includes/business.php';
+require_once dirname(UIBMS\SEO\FILE) . '/includes/business.php';
 if (!function_exists('add_settings_error')) {
     require_once ABSPATH . 'wp-admin/includes/template.php';
 }
