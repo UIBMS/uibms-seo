@@ -78,6 +78,15 @@ Record owner-approved decisions here before implementation. Unapproved details r
 - Distinguish Schema.org validity from search-engine-specific rich-result eligibility. No promise of rich results, rankings or AI citations.
 - Exact initial supported catalogue and type-specific validation fixtures will be established before implementation.
 
+## Decision 08 — Global administration settings
+
+**Status:** Approved by owner, 2026-12-08 (Option A).
+
+- Place the sole global SEO administration page under native WordPress Settings → SEO. Do not register a top-level SEO administration menu, separate dashboard or additional SEO submenu pages.
+- Use native WordPress settings controls, appearance, accessibility and save behavior; organize one page into collapsible sections.
+- Proposed sections: General (website identity), Metadata (automatic templates), Social sharing (global fallback), Structured data (defaults and entity identity), Sitemaps (post types, taxonomies and exclusions), Search & AI visibility (crawler preferences and IndexNow), Verification (search engine verification), and Migration (existing SEO metadata import).
+- Exact section controls and defaults remain subject to the applicable subsequent decisions. No promotional content, premium reminders, unnecessary notifications or extra administration navigation.
+
 ## Next decision
 
-Decision 08 — Global administration settings (pending owner approval).
+Decision 09 — Sitemap and indexing controls (pending owner approval).
