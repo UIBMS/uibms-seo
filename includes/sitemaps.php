@@ -78,7 +78,7 @@ function sitemap_term_args(array $args, string $taxonomy): array {
 function sitemap_page_size($limit, string $object_type): int {
     // Limit XML growth only when using the image extension; preserve smaller native limits.
     return output_enabled() && $object_type === 'post' && !empty(settings()['sitemap_images'])
-        ? min((int) $limit, 500) : (int) $limit;
+        ? max(1, min((int) $limit, 500)) : max(1, (int) $limit);
 }
 
 function sitemap_image_urls(\WP_Post $post): array {
@@ -165,7 +165,7 @@ function install_sitemap_renderer(): void {
         return;
     }
     $server = wp_sitemaps_get_server();
-    if (get_class($server->renderer) !== 'WP_Sitemaps_Renderer') {
+    if (!is_object($server->renderer) || get_class($server->renderer) !== 'WP_Sitemaps_Renderer') {
         return;
     }
     $provider = $server->registry->get_provider(get_query_var('sitemap'));
