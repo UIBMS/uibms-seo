@@ -4,6 +4,7 @@ namespace UIBMS\SEO;
 defined('ABSPATH') || exit;
 
 function sanitize_settings($input): array {
+    load_settings_modules();
     $input = is_array($input) ? $input : [];
     $result = settings();
     $result['output_enabled'] = !empty($input['output_enabled']) && !conflicts();
@@ -40,6 +41,8 @@ function settings_page(): void {
     if (!current_user_can('manage_options')) {
         return;
     }
+    load_settings_modules();
+    require_once __DIR__ . '/migration.php';
     $options = settings();
     ?>
     <div class="wrap">
@@ -140,6 +143,7 @@ function register_classic_box(string $type, $post): void {
 }
 
 function classic_box(\WP_Post $post): void {
+    require_once __DIR__ . '/settings-seo02.php';
     $meta = read_meta($post->ID);
     $resolved = metadata_for_post($post, $meta);
     wp_nonce_field('uibms_seo_save', 'uibms_seo_nonce');
