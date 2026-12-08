@@ -225,6 +225,25 @@ function plain($value): string {
     return trim(is_string($normalized) ? $normalized : $value);
 }
 
+// Limit only a generated content excerpt, never a manually supplied SEO
+// description or native excerpt. Preserve complete words when practical,
+// including languages that WordPress treats as character-based.
+function generated_excerpt(string $content): string {
+    $text = plain($content);
+    if ($text === '') {
+        return '';
+    }
+    $text = wp_trim_words($text, 35, '…');
+    if (!preg_match('/^(.{180})./us', $text, $match)) {
+        return $text;
+    }
+    $prefix = $match[1];
+    if (preg_match('/^(.{120,179})\s+\S*$/us', $prefix, $word)) {
+        $prefix = $word[1];
+    }
+    return rtrim($prefix, " \t\n\r\0\x0B") . '…';
+}
+
 function template(string $format, array $tokens): string {
     return plain(strtr($format, $tokens));
 }
@@ -243,9 +262,8 @@ function metadata_for_post(\WP_Post $post, ?array $meta = null, ?array $draft = 
     if ($need_excerpt) {
         $excerpt = plain($draft['excerpt'] ?? $post->post_excerpt);
         if ($excerpt === '') {
-            $content = plain($draft['content'] ?? $post->post_content);
-            // Never scan the content for an unused automatic description.
-            $excerpt = $content === '' ? '' : wp_trim_words($content, 35, '…');
+            // Never scan content for an unused automatic description.
+            $excerpt = generated_excerpt($draft['content'] ?? $post->post_content);
         }
     }
     $tokens = ['{title}' => $title, '{site}' => $site, '{tagline}' => $tagline, '{excerpt}' => $excerpt];
@@ -296,24 +314,62 @@ function native_post_image(int $featured_id, string $content): ?array {
         || !class_exists('\WP_HTML_Tag_Processor')) {
         return $image;
     }
-    $html = new \WP_HTML_Tag_Processor($content);
-    $seen = [$featured_id => true];
-    while (count($seen) < 9 && $html->next_tag('IMG')) {
+    // Scan only a bounded prefix. Prefer the first relevant content image
+    // with useful resolution (50K pixels), but preserve the first eligible
+    // smaller image as fallback. Explicit and featured choices still win.
+    $html = new \WP_HTML_Tag_Processor(substr($content, 0, 262144));
+    $seen = [];
+    $attempts = 0;
+    $fallback = null;
+    while ($attempts < 8 && $html->next_tag('IMG')) {
+        if (hidden_media_tag($html)
+            || $html->get_attribute('role') === 'presentation'
+            || $html->get_attribute('role') === 'none') {
+            continue;
+        }
         $classes = $html->get_attribute('class');
-        if (!is_string($classes) || !preg_match('/(?:^|\s)wp-image-(\d+)(?=\s|$)/', $classes, $match)) {
+        $src = $html->get_attribute('src');
+        if (!is_string($classes) || !is_string($src) || !preg_match('/(?:^|\s)wp-image-(\d+)(?=\s|$)/', $classes, $match)) {
             continue;
         }
         $id = (int) $match[1];
-        if ($id <= 0 || isset($seen[$id])) {
+        if ($id <= 0 || $id === $featured_id || isset($seen[$id][$src])) {
             continue;
         }
-        $seen[$id] = true;
+        $seen[$id][$src] = true;
+        $attempts++;
         $candidate = public_image($id);
-        if ($candidate && native_image_matches_src($id, $candidate['url'], $html->get_attribute('src'))) {
+        if (!$candidate || !native_image_matches_src($id, $candidate['url'], $src)) {
+            continue;
+        }
+        // The actual in-content alt text takes precedence, including an
+        // intentionally empty value. Never invent alt text from filenames.
+        $alt = $html->get_attribute('alt');
+        if (is_string($alt)) {
+            $candidate['alt'] = plain($alt);
+        }
+        if ($candidate['width'] > 0 && $candidate['height'] > 0
+            && $candidate['width'] * $candidate['height'] >= 50000) {
             return $candidate;
         }
+        $fallback ??= $candidate;
     }
-    return null;
+    return $fallback;
+}
+
+// Recognize direct hidden/decorative flags on static media elements;
+// this is not a CSS/visibility engine and does not render theme markup.
+function hidden_media_tag(\WP_HTML_Tag_Processor $html): bool {
+    if ($html->get_attribute('hidden') !== null || strtolower((string) $html->get_attribute('aria-hidden')) === 'true') {
+        return true;
+    }
+    $style = $html->get_attribute('style');
+    return is_string($style) && preg_match('/(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\s*(?:!important\s*)?(?:;|$)/i', $style);
+}
+
+function resolved_primary_image(\WP_Post $post, array $data): ?array {
+    return !empty($data['article_image_resolved']) ? ($data['article_image'] ?? null)
+        : native_post_image((int) get_post_thumbnail_id($post), $post->post_content);
 }
 
 // An unrelated wp-image-ID class alone is not evidence that the image is
@@ -355,15 +411,24 @@ function native_image_matches_src(int $id, string $url, $src): bool {
     return false;
 }
 
+function public_attachment(int $id): ?\WP_Post {
+    $attachment = $id > 0 ? get_post($id) : null;
+    if (!$attachment instanceof \WP_Post || $attachment->post_type !== 'attachment'
+        || !in_array($attachment->post_status, ['inherit', 'publish'], true) || $attachment->post_password !== '') {
+        return null;
+    }
+    if ($attachment->post_parent && !public_post(get_post($attachment->post_parent))) {
+        return null;
+    }
+    return $attachment;
+}
+
 function public_image(int $id): ?array {
     if ($id <= 0 || !wp_attachment_is_image($id)) {
         return null;
     }
-    $attachment = get_post($id);
-    if (!$attachment || !in_array($attachment->post_status, ['inherit', 'publish'], true) || $attachment->post_password !== '') {
-        return null;
-    }
-    if ($attachment->post_parent && !public_post(get_post($attachment->post_parent))) {
+    $attachment = public_attachment($id);
+    if (!$attachment) {
         return null;
     }
     $src = wp_get_attachment_image_src($id, 'full');
@@ -371,7 +436,8 @@ function public_image(int $id): ?array {
         return null;
     }
     return ['id' => $id, 'url' => $src[0], 'width' => (int) $src[1], 'height' => (int) $src[2],
-        'alt' => plain(get_post_meta($id, '_wp_attachment_image_alt', true))];
+        'alt' => plain(get_post_meta($id, '_wp_attachment_image_alt', true)),
+        'mime' => preg_match('~^image/[a-z0-9.+-]+$~iD', $attachment->post_mime_type) ? $attachment->post_mime_type : ''];
 }
 
 function register_frontend(): void {
@@ -631,7 +697,10 @@ function render_head(): void {
     meta_tag('property', 'og:title', $data['social_title']);
     meta_tag('property', 'og:description', $data['social_description']);
     meta_tag('property', 'og:site_name', plain(get_bloginfo('name', 'raw')));
-    meta_tag('property', 'og:type', $post && $post->post_type === 'post' ? 'article' : 'website');
+    // Respect an explicitly configured article type on a public custom post
+    // type, and do not claim article semantics for a posts listing.
+    $article = $post && is_singular() && schema_is_article($post);
+    meta_tag('property', 'og:type', $article ? 'article' : 'website');
     meta_tag('property', 'og:url', absolute_url($url));
     meta_tag('property', 'og:locale', social_locale());
     meta_tag('name', 'twitter:card', !empty($data['image']) ? 'summary_large_image' : 'summary');
@@ -640,6 +709,7 @@ function render_head(): void {
     if (!empty($data['image'])) {
         $image = $data['image'];
         meta_tag('property', 'og:image', $image['url']);
+        meta_tag('property', 'og:image:type', $image['mime'] ?? '');
         if ($image['width'] > 0 && $image['height'] > 0) {
             meta_tag('property', 'og:image:width', (string) $image['width']);
             meta_tag('property', 'og:image:height', (string) $image['height']);
