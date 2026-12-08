@@ -21,7 +21,7 @@ Base: validated rc.5, PR #9. All three permanent gates remain mandatory. No prod
 | 1,200 source records, 40-object bounded steps, repeat import and exact source/override preservation | tests/fixture-scale.php | new CI pending |
 | IndexNow capped retries/Retry-After/permanent errors, deleted and downgraded URLs, snapshot/key races, opt-out | tests/fixture-indexnow.php | expanded CI pending; simulated interleavings not proof of all real concurrent-worker schedules |
 | WCAG 2.2 AA scope | Chromium keyboard and scoped axe checks on native settings, Classic and Gutenberg | expanded CI pending; manual review and complete conformance still pending |
-| Package ZIP/SHA-256 and previous-version upgrade/data preservation | package workflow; previous fixtures | packaging pending; actual ZIP upgrade/rollback test pending |
+| Package ZIP/SHA-256 and previous-version upgrade/data preservation | package workflow; previous fixtures | new actual rc.5 → rc.6 → rc.5 → rc.6 ZIP install fixture pending |
 | Live demo parity, actual ownership and existing redirects | deployment checklist | pending; no authorized safe takeover yet |
 
 ## Hardening

@@ -192,7 +192,12 @@ jobs:
           extensions: mysqli, dom, simplexml, mbstring, curl
           coverage: none
           tools: wp-cli
-      - name: Actual Polylang and subdirectory multisite on MariaDB
+      - name: Retrieve previous validated release
+        uses: actions/checkout@v4
+        with:
+          ref: 64d3c43066eb1ec037724934859ed08d435b27fb
+          path: upgrade-baseline
+      - name: Actual Polylang, package upgrade and subdirectory multisite on MariaDB
         run: bash tests/compat-setup.sh
       - name: Compatibility diagnostics
         if: always()
