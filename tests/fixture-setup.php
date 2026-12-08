@@ -267,4 +267,33 @@ $fixture = [
     'video_no_poster' => get_permalink($video_no_poster), 'video_wrong_src' => get_permalink($video_wrong_src),
     'video_hidden' => get_permalink($video_hidden), 'video_multiple' => get_permalink($video_multiple),
 ];
+// Cover every selectable schema type through actual public responses.
+$fixture['schema_catalogue'] = [];
+foreach (UIBMS\SEO\schema_registry(false) as $type => $entry) {
+    $id = seo_fixture_post('fixture-schema-' . strtolower($type), ['post_type' => 'page', 'post_title' => 'Fixture ' . $type]);
+    update_post_meta($id, '_uibms_seo_schema_type', $type);
+    $values = ['name' => 'Fixture ' . $type, 'url' => get_permalink($id),
+        'job_title' => 'Engineer', 'telephone' => '+357 99123456', 'address' => '1 Public Fixture Street',
+        'service_type' => 'Repair', 'area_served' => 'Paphos', 'brand' => 'Fixture brand', 'sku' => 'SKU1',
+        'operating_system' => 'Linux', 'application_category' => 'BusinessApplication',
+        'creator' => 'Fixture author', 'start_date' => '2027-01-02T18:00:00+02:00',
+        'end_date' => '2027-01-02T21:00:00+02:00', 'venue' => 'Fixture venue', 'isbn' => '9780306406157'];
+    foreach ($entry['fields'] as $field) {
+        update_post_meta($id, '_uibms_seo_schema_' . $field, $values[$field]);
+    }
+    $fixture['schema_catalogue'][$type] = get_permalink($id);
+}
+$invalid_event = seo_fixture_post('fixture-invalid-event', ['post_type' => 'page']);
+update_post_meta($invalid_event, '_uibms_seo_schema_type', 'Event');
+update_post_meta($invalid_event, '_uibms_seo_schema_start_date', '2027-01-03T18:00:00+02:00');
+update_post_meta($invalid_event, '_uibms_seo_schema_end_date', '2027-01-02T18:00:00+02:00');
+update_post_meta($invalid_event, '_uibms_seo_schema_venue', 'Fixture venue');
+update_post_meta($invalid_event, '_uibms_seo_schema_address', '1 Public Street');
+$fixture['invalid_event'] = get_permalink($invalid_event);
+$unsafe = seo_fixture_post('fixture-schema-escaping', ['post_type' => 'page']);
+update_post_meta($unsafe, '_uibms_seo_schema_type', 'Service');
+update_post_meta($unsafe, '_uibms_seo_schema_name', '&lt;/script&gt;&lt;script&gt;window.fixtureInjected=1&lt;/script&gt;');
+update_post_meta($unsafe, '_uibms_seo_canonical', 'javascript:alert(1)');
+$fixture['unsafe'] = get_permalink($unsafe);
+$fixture['unsafe_id'] = $unsafe;
 file_put_contents(getenv('FIXTURE_FILE'), wp_json_encode($fixture));

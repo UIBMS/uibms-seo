@@ -187,3 +187,30 @@ robots = fetch(base + "robots.txt")
 check("User-agent: *" in robots and "Sitemap:" in robots, "Native robots and sitemap discovery")
 check("GPTBot" not in robots and "OAI-SearchBot" not in robots, "Default crawler policy adds no restrictions")
 fetch(base + "llms.txt", 404)
+for kind, url in fixture["schema_catalogue"].items():
+    doc = Document(fetch(url))
+    check(len(doc.graphs) == 1 and len(doc.nodes(kind)) == 1, kind + " actual server-rendered catalogue graph")
+    nodes = doc.graphs[0]["@graph"]
+    ids = {n["@id"] for n in nodes}
+    check(len(ids) == len(nodes), kind + " graph has unique identifiers")
+    def references(value):
+        if isinstance(value, dict):
+            if list(value) == ["@id"]:
+                yield value["@id"]
+            for child in value.values():
+                yield from references(child)
+        elif isinstance(value, list):
+            for child in value:
+                yield from references(child)
+    check(all(ref in ids for n in nodes for ref in references(n)), kind + " graph references resolve")
+    if kind in ["Product", "SoftwareApplication", "WebApplication", "MobileApplication"]:
+        entity = doc.nodes(kind)[0]
+        check(not any(k in entity for k in ("offers", "aggregateRating", "review")), kind + " no fabricated prices or ratings")
+    if kind in ["Event", "MusicEvent"]:
+        node = doc.nodes(kind)[0]
+        check(node["location"]["@type"] == "Place" and node["startDate"] < node["endDate"], kind + " chronological public venue data")
+check(not Document(fetch(fixture["invalid_event"])).nodes("Event"), "Invalid event chronology omitted")
+source = fetch(fixture["unsafe"])
+doc = Document(source)
+check(doc.canonical() == [fixture["unsafe"]] and "javascript:alert(1)" not in doc.canonical(), "Unsafe canonical cannot replace native permalink")
+check("<script>window.fixtureInjected=1</script>" not in source and len(doc.graphs) == 1, "JSON-LD payload cannot break out of script element")

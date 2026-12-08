@@ -455,7 +455,7 @@ function register_frontend(): void {
 }
 
 function frontend_context(): bool {
-    return !ms_is_switched() && !is_admin() && !is_feed() && !is_preview() && !is_404() && !is_search()
+    return !(is_multisite() && ms_is_switched()) && !is_admin() && !is_feed() && !is_preview() && !is_404() && !is_search()
         && !is_embed() && (bool) get_option('blog_public');
 }
 

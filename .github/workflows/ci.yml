@@ -86,6 +86,8 @@ jobs:
           wp eval-file tests/plain-permalinks.php --path="$WP_PATH"
       - name: Mocked IndexNow transport and queue
         run: wp eval-file tests/fixture-indexnow.php --path="$WP_PATH"
+      - name: Authorization, nonce and data-integrity fixtures
+        run: wp eval-file tests/fixture-security.php --path="$WP_PATH"
       - name: Start local HTTP server
         run: |
           php -d opcache.enable_cli=0 -d opcache.enable=0 -S 127.0.0.1:8080 -t "$WP_PATH" "$GITHUB_WORKSPACE/tests/router.php" > "$RUNNER_TEMP/seo-http.log" 2>&1 &
