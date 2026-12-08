@@ -1,11 +1,12 @@
-name: Business settings UI validation
+name: SEO settings UI validation
 on:
+  workflow_dispatch:
   push:
     branches: [seo-10-business-ui]
 permissions:
   contents: read
 jobs:
-  browser:
+  wordpress-ui:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     services:
@@ -64,7 +65,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: business-layout-screenshots
+          name: seo-settings-layout-screenshots
           path: ui-screenshots/*.png
           if-no-files-found: ignore
       - name: PHP diagnostics
@@ -76,7 +77,7 @@ jobs:
           fi
           if [ -f "$RUNNER_TEMP/seo-ui-http.log" ]; then tail -n 25 "$RUNNER_TEMP/seo-ui-http.log"; fi
   package:
-    needs: browser
+    needs: wordpress-ui
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

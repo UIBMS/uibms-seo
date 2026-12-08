@@ -1,37 +1,202 @@
-/* Native WordPress settings layout; loaded only on Settings > SEO. */
-.uibms-seo-structured-data .form-table {
+/* Native WordPress settings layout; loaded only on Settings > SEO.
+ * Keep WordPress controls, colors, focus indicators and typography intact. */
+.uibms-seo-settings {
+    --uibms-seo-field-width: 44rem;
+    --uibms-seo-label-width: 13rem;
+    --uibms-seo-row-space: 0.875rem;
+    --uibms-seo-rule: #dcdcde;
     max-inline-size: 64rem;
-    table-layout: fixed;
-}
-
-.uibms-seo-structured-data .form-table > tbody > tr > td {
     min-inline-size: 0;
     overflow-wrap: anywhere;
 }
 
-.uibms-seo-structured-data .form-table > tbody > tr[data-uibms-business-row] > th,
-.uibms-seo-structured-data .form-table > tbody > tr[data-uibms-business-row] > td {
+.uibms-seo-settings .uibms-seo-section {
+    border-block-start: 1px solid var(--uibms-seo-rule);
+    padding-block: 0.75rem;
+}
+
+.uibms-seo-settings form > .uibms-seo-section:first-of-type {
+    margin-block-start: 1rem;
+}
+
+.uibms-seo-settings .uibms-seo-section > summary,
+.uibms-seo-settings .uibms-seo-subsection > summary {
+    cursor: pointer;
+    line-height: 1.5;
+    padding-block: 0.25rem;
+}
+
+.uibms-seo-settings .uibms-seo-section > summary {
+    font-size: 14px;
+}
+
+.uibms-seo-settings .uibms-seo-section > .form-table,
+.uibms-seo-settings .uibms-seo-subsection > .form-table {
+    table-layout: fixed;
+    inline-size: 100%;
+    margin-block: 0.25rem 0;
+}
+
+.uibms-seo-settings .form-table > tbody > tr > th,
+.uibms-seo-settings .form-table > tbody > tr > td {
     vertical-align: top;
-    padding-block: 0.875rem;
+    box-sizing: border-box;
+    padding-block: var(--uibms-seo-row-space);
 }
 
-.uibms-seo-structured-data .form-table > tbody > tr[data-uibms-business-row]:not([hidden]) > td {
-    padding-inline-end: 0;
+.uibms-seo-settings .form-table > tbody > tr > th {
+    inline-size: var(--uibms-seo-label-width);
+    padding-inline: 0 1.25rem;
+    overflow-wrap: anywhere;
 }
 
-.uibms-seo-structured-data [data-uibms-business-row][hidden],
-.uibms-seo-structured-data [data-uibms-hours-intervals][hidden] {
+.uibms-seo-settings .form-table > tbody > tr > td {
+    padding-inline: 0;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
+.uibms-seo-settings .form-table > tbody > tr > td > :is(input:not([type]), input[type="text"], input[type="email"], input[type="tel"], input[type="url"], input[type="number"], select, textarea),
+.uibms-seo-settings .uibms-seo-robots-preview > textarea {
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: var(--uibms-seo-field-width);
+    min-inline-size: 0;
+    margin: 0;
+}
+
+.uibms-seo-settings .form-table > tbody > tr > td > select {
+    text-overflow: ellipsis;
+}
+
+.uibms-seo-settings .form-table .description,
+.uibms-seo-settings .uibms-seo-section > p,
+.uibms-seo-settings .uibms-seo-subsection > p,
+.uibms-seo-settings .uibms-seo-migration > div {
+    max-inline-size: var(--uibms-seo-field-width);
+    line-height: 1.5;
+}
+
+.uibms-seo-settings .form-table .description {
+    margin-block: 0.5rem 0;
+}
+
+.uibms-seo-settings .form-table td > p:not(.description) {
+    margin-block: 0.5rem 0;
+}
+
+.uibms-seo-settings .form-table td > p:first-child {
+    margin-block-start: 0;
+}
+
+.uibms-seo-settings .uibms-seo-choice-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 0.625rem 1rem;
+    max-inline-size: var(--uibms-seo-field-width);
+}
+
+.uibms-seo-settings .uibms-seo-choice-grid > label {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.375rem;
+    min-inline-size: 0;
+    margin: 0;
+}
+
+.uibms-seo-settings .uibms-seo-choice-grid > label > input {
+    flex: none;
+    margin: 0.125em 0 0;
+}
+
+.uibms-seo-settings .uibms-seo-subsection {
+    margin-block: 0.75rem;
+}
+
+.uibms-seo-settings .uibms-seo-subheading {
+    border-block-start: 1px solid var(--uibms-seo-rule);
+    padding-block-start: 1rem;
+    margin-block: 1rem 0.25rem;
+}
+
+.uibms-seo-settings .uibms-seo-robots-preview > textarea {
+    display: block;
+    resize: vertical;
+}
+
+.uibms-seo-settings [data-uibms-image-preview]:empty,
+.uibms-seo-settings [data-uibms-migration-status]:empty {
     display: none;
 }
 
-.uibms-seo-structured-data #uibms_identity_type,
-.uibms-seo-structured-data #uibms_identity_name,
-.uibms-seo-structured-data #uibms_business_type,
-.uibms-seo-structured-data [data-uibms-business-row] textarea {
-    box-sizing: border-box;
-    inline-size: 100%;
-    max-inline-size: 44rem;
-    margin: 0;
+.uibms-seo-settings [data-uibms-image-preview] img {
+    max-inline-size: 100%;
+    block-size: auto;
+}
+
+.uibms-seo-settings [data-uibms-image] .button-link {
+    margin-inline-start: 0.5rem;
+}
+
+.uibms-seo-settings [data-uibms-migration-report]:not([hidden]) {
+    border-block-start: 1px solid var(--uibms-seo-rule);
+    border-block-end: 1px solid var(--uibms-seo-rule);
+    padding-block: 0.5rem;
+    margin-block: 1rem;
+}
+
+.uibms-seo-settings [data-uibms-migration-report] h4 {
+    margin-block: 1rem 0.375rem;
+}
+
+.uibms-seo-settings [data-uibms-migration-report] ul {
+    list-style: disc;
+    padding-inline-start: 1.25rem;
+    margin-block: 0.375rem 0.75rem;
+}
+
+.uibms-seo-settings form > p.submit {
+    border-block-start: 1px solid var(--uibms-seo-rule);
+    margin-block: 0.5rem 0;
+    padding-block: 1rem;
+}
+
+@media (max-width: 782px) {
+    .uibms-seo-settings .uibms-seo-section > .form-table,
+    .uibms-seo-settings .uibms-seo-subsection > .form-table {
+        table-layout: auto;
+    }
+
+    .uibms-seo-settings .form-table > tbody > tr > th,
+    .uibms-seo-settings .form-table > tbody > tr > td {
+        inline-size: 100%;
+        max-inline-size: 100%;
+        min-inline-size: 0;
+        padding-inline: 0;
+    }
+
+    .uibms-seo-settings .form-table > tbody > tr > th {
+        padding-block: 0.75rem 0.25rem;
+    }
+
+    .uibms-seo-settings .form-table > tbody > tr > td {
+        padding-block: 0.25rem 0.75rem;
+    }
+
+    .uibms-seo-settings .uibms-seo-choice-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .uibms-seo-settings .button {
+        max-inline-size: 100%;
+        white-space: normal;
+    }
+}
+
+/* Local-business multi-field layout retains the approved rc.7 treatment. */
+.uibms-seo-structured-data [data-uibms-business-row][hidden],
+.uibms-seo-structured-data [data-uibms-hours-intervals][hidden] {
+    display: none;
 }
 
 .uibms-seo-structured-data .uibms-business-fields,
@@ -39,7 +204,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
     gap: 0.75rem 1rem;
-    max-inline-size: 44rem;
+    max-inline-size: var(--uibms-seo-field-width);
 }
 
 .uibms-seo-structured-data .uibms-business-field-wide {
@@ -74,7 +239,7 @@
 }
 
 .uibms-seo-structured-data [data-uibms-business-row] .description {
-    max-inline-size: 44rem;
+    max-inline-size: var(--uibms-seo-field-width);
     margin-block-start: 0.5rem;
     margin-block-end: 0;
     line-height: 1.5;
@@ -83,7 +248,7 @@
 .uibms-seo-structured-data .uibms-business-confirm {
     display: block;
     margin-block-start: 0.75rem;
-    max-inline-size: 44rem;
+    max-inline-size: var(--uibms-seo-field-width);
 }
 
 .uibms-seo-structured-data .uibms-business-extra {
@@ -95,7 +260,7 @@
 }
 
 .uibms-seo-structured-data .uibms-business-week {
-    max-inline-size: 44rem;
+    max-inline-size: var(--uibms-seo-field-width);
 }
 
 .uibms-seo-structured-data .uibms-business-week > summary {
@@ -140,19 +305,6 @@
 }
 
 @media (max-width: 782px) {
-    .uibms-seo-structured-data .form-table {
-        table-layout: auto;
-    }
-
-    .uibms-seo-structured-data .form-table > tbody > tr[data-uibms-business-row] > th {
-        padding-block-end: 0.25rem;
-    }
-
-    .uibms-seo-structured-data .form-table > tbody > tr[data-uibms-business-row] > td {
-        padding-block-start: 0.25rem;
-        padding-block-end: 0.75rem;
-    }
-
     .uibms-seo-structured-data .uibms-business-fields {
         grid-template-columns: minmax(0, 1fr);
     }

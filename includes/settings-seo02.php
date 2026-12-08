@@ -78,8 +78,7 @@ function schema_options(string $selected, string $automatic): void {
 
 function seo02_settings_sections(array $options): void {
     ?>
-    <hr>
-    <details class="uibms-seo-structured-data">
+    <details class="uibms-seo-section uibms-seo-structured-data">
         <summary><strong><?php esc_html_e('Structured data', 'uibms-seo'); ?></strong></summary>
         <table class="form-table" role="presentation">
             <tr><th scope="row"><?php esc_html_e('Schema output', 'uibms-seo'); ?></th><td>
@@ -111,8 +110,7 @@ function seo02_settings_sections(array $options): void {
             <?php endforeach; ?>
         </table>
     </details>
-    <hr>
-    <details>
+    <details class="uibms-seo-section">
         <summary><strong><?php esc_html_e('Sitemaps', 'uibms-seo'); ?></strong></summary>
         <table class="form-table" role="presentation">
             <tr><th scope="row"><?php esc_html_e('XML sitemap', 'uibms-seo'); ?></th><td>
@@ -122,16 +120,20 @@ function seo02_settings_sections(array $options): void {
             </td></tr>
             <tr><th scope="row"><?php esc_html_e('Exclude content types', 'uibms-seo'); ?></th><td>
                 <input type="hidden" name="uibms_seo_settings[sitemap_excluded_types][]" value="">
-                <?php foreach (public_types() as $name => $type) : ?>
-                    <p><label><input type="checkbox" name="uibms_seo_settings[sitemap_excluded_types][]" value="<?php echo esc_attr($name); ?>" <?php checked(in_array($name, (array) $options['sitemap_excluded_types'], true)); ?>> <?php echo esc_html($type->labels->name); ?></label></p>
-                <?php endforeach; ?>
+                <div class="uibms-seo-choice-grid">
+                    <?php foreach (public_types() as $name => $type) : ?>
+                        <label><input type="checkbox" name="uibms_seo_settings[sitemap_excluded_types][]" value="<?php echo esc_attr($name); ?>" <?php checked(in_array($name, (array) $options['sitemap_excluded_types'], true)); ?>> <?php echo esc_html($type->labels->name); ?></label>
+                    <?php endforeach; ?>
+                </div>
                 <p class="description"><?php esc_html_e('Public custom post types are detected automatically. Private and attachment pages are not listed.', 'uibms-seo'); ?></p>
             </td></tr>
             <tr><th scope="row"><?php esc_html_e('Exclude taxonomies', 'uibms-seo'); ?></th><td>
                 <input type="hidden" name="uibms_seo_settings[sitemap_excluded_taxonomies][]" value="">
-                <?php foreach (public_taxonomies() as $name => $taxonomy) : ?>
-                    <p><label><input type="checkbox" name="uibms_seo_settings[sitemap_excluded_taxonomies][]" value="<?php echo esc_attr($name); ?>" <?php checked(in_array($name, (array) $options['sitemap_excluded_taxonomies'], true)); ?>> <?php echo esc_html($taxonomy->labels->name); ?></label></p>
-                <?php endforeach; ?>
+                <div class="uibms-seo-choice-grid">
+                    <?php foreach (public_taxonomies() as $name => $taxonomy) : ?>
+                        <label><input type="checkbox" name="uibms_seo_settings[sitemap_excluded_taxonomies][]" value="<?php echo esc_attr($name); ?>" <?php checked(in_array($name, (array) $options['sitemap_excluded_taxonomies'], true)); ?>> <?php echo esc_html($taxonomy->labels->name); ?></label>
+                    <?php endforeach; ?>
+                </div>
             </td></tr>
             <tr><th scope="row"><?php esc_html_e('Author archives', 'uibms-seo'); ?></th><td>
                 <?php setting_checkbox('sitemap_authors', !empty($options['sitemap_authors']), __('Include native author archive URLs', 'uibms-seo')); ?>
@@ -142,8 +144,7 @@ function seo02_settings_sections(array $options): void {
             </td></tr>
         </table>
     </details>
-    <hr>
-    <details>
+    <details class="uibms-seo-section">
         <summary><strong><?php esc_html_e('Verification', 'uibms-seo'); ?></strong></summary>
         <table class="form-table" role="presentation">
             <?php foreach (['google' => 'Google Search Console', 'bing' => 'Bing Webmaster Tools', 'yandex' => 'Yandex Webmaster', 'baidu' => 'Baidu Search Resource Platform'] as $key => $label) : ?>

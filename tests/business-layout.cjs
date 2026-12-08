@@ -31,7 +31,7 @@ const axe = require('axe-core');
     const audit = async label => {
         await page.addScriptTag({ content: axe.source });
         const violations = await page.evaluate(async () => {
-            const result = await axe.run({ include: [['.uibms-seo-structured-data']] }, {
+            const result = await axe.run({ include: [['.uibms-seo-settings']] }, {
                 runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }
             });
             return result.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) }));
@@ -68,6 +68,8 @@ const axe = require('axe-core');
         await page.goto(base + 'wp-admin/options-general.php?page=uibms-seo');
         await openStructured();
         check(await page.locator('link#uibms-seo-settings-css').count() === 1, 'Scoped stylesheet loaded on SEO settings');
+        check(await page.locator('.uibms-seo-settings .uibms-seo-section').count() === 8, 'All eight existing settings sections share the native layout');
+        await page.locator('.uibms-seo-settings .uibms-seo-section, .uibms-seo-settings .uibms-seo-subsection').evaluateAll(nodes => nodes.forEach(node => { node.open = true; }));
         await identity.selectOption('LocalBusiness');
         await visible('#uibms_business_address_streetAddress', true);
         await visible('[data-uibms-business-row="service"]', false);
@@ -81,6 +83,25 @@ const axe = require('axe-core');
         for (const width of [1440, 1024, 782, 390, 320]) {
             await page.setViewportSize({ width, height: 1100 });
             await page.waitForFunction(() => document.getElementById('uibms_business_address_streetAddress').getBoundingClientRect().width > 0);
+            const all = await page.evaluate(() => {
+                const root = document.querySelector('.uibms-seo-settings');
+                const r = root.getBoundingClientRect();
+                const viewport = document.documentElement.clientWidth;
+                const visible = el => el.getClientRects().length && el.getBoundingClientRect().width > 0;
+                const controls = [...root.querySelectorAll('input:not([type=hidden]), select, textarea, button, summary')].filter(visible);
+                const overflow = controls.filter(el => {
+                    const b = el.getBoundingClientRect();
+                    return b.left < r.left-1 || b.right > Math.min(r.right, viewport)+1;
+                }).map(el => el.id || el.textContent.trim().slice(0,48));
+                const fieldWidths = [...root.querySelectorAll('.form-table td > input.regular-text, .form-table td > select, .form-table td > textarea')].filter(visible).map(el => el.getBoundingClientRect().width);
+                const tables = [...root.querySelectorAll('.form-table')].filter(visible);
+                const starts = tables.map(el => el.querySelector('tbody > tr > td')?.getBoundingClientRect().left).filter(Number.isFinite);
+                return {width:r.width, overflow, fieldWidths, starts};
+            });
+            check(all.width<=1024.5, 'Entire SEO settings page bounded at '+width+'px');
+            check(!all.overflow.length, 'All settings controls fit at '+width+'px: '+all.overflow.join(','));
+            check(all.fieldWidths.every(w=>w<=704.5), 'All direct fields use bounded width at '+width+'px');
+            if (width > 782 && all.starts.length) check(Math.max(...all.starts)-Math.min(...all.starts)<=1, 'Shared desktop label and field alignment across sections at '+width+'px');
             const b = await bounds();
             console.log('GEOMETRY ' + width + ' ' + JSON.stringify(b));
             check(b.overflow.length === 0, 'No business control overflow at ' + width + 'px: ' + b.overflow.join(','));
@@ -101,10 +122,17 @@ const axe = require('axe-core');
             }
             if (width === 1440 || width === 390) {
                 await structured.screenshot({path:screenshotDir+'/local-business-'+width+'.png', animations:'disabled'});
+                await page.locator('.uibms-seo-settings').screenshot({path:screenshotDir+'/all-settings-'+width+'.png', animations:'disabled'});
                 await audit('Local business '+width+'px');
             }
         }
         await page.setViewportSize({ width: 1440, height: 1100 });
+        // Test a representative set of settings outside the business form,
+        // keeping optional network notifications and discovery disabled.
+        await page.locator('#title_template').fill('{title} | {site}');
+        await page.locator('#description_template').fill('{excerpt}');
+        await page.locator('#uibms_verify_google').fill('fixture-token_123');
+        await page.locator('#uibms_crawler_training').selectOption('block');
         await page.locator('#uibms_identity_name').fill('Fixture Local Business');
         await field('confirmed').check();
         await field('type').selectOption('Restaurant');
@@ -122,6 +150,11 @@ const axe = require('axe-core');
         await page.locator('#uibms_hours_Monday_closes2').fill('22:00');
         await save();
         check(await identity.inputValue()==='LocalBusiness' && await field('confirmed').isChecked(), 'Native local business mode and confirmation saved');
+        assert.equal(await page.locator('#title_template').inputValue(), '{title} | {site}');
+        assert.equal(await page.locator('#description_template').inputValue(), '{excerpt}');
+        assert.equal(await page.locator('#uibms_verify_google').inputValue(), 'fixture-token_123');
+        assert.equal(await page.locator('#uibms_crawler_training').inputValue(), 'block');
+        console.log('PASS: Metadata, verification and crawler selections survive same native form save');
         for (const [name,value] of Object.entries(expected)) assert.equal(await field(name).inputValue(),value,'Saved '+name);
         await week.locator(':scope > summary').click();
         assert.equal(await page.locator('#uibms_hours_Monday').inputValue(),'open');
@@ -141,6 +174,17 @@ const axe = require('axe-core');
         await save();
         await visible('[data-uibms-business-row="both"]', false);
         check(await identity.inputValue()==='Organization', 'Nonbusiness identity remains native and hides business settings');
+        // The importer remains outside the settings form; keyboard and
+        // real read-only scan continue working with the shared layout.
+        const migration = page.locator('[data-uibms-migration]');
+        await migration.locator(':scope > summary').focus();
+        await page.keyboard.press('Enter');
+        check(await migration.evaluate(el=>el.open), 'Migration opens by keyboard');
+        await page.keyboard.press('Tab');
+        check(await migration.locator('[data-uibms-scan]').evaluate(el=>el===document.activeElement), 'Keyboard reaches migration scan');
+        await migration.locator('[data-uibms-scan]').click();
+        await migration.locator('[data-uibms-migration-report]').waitFor({state:'visible'});
+        check(await migration.locator('[data-uibms-import]').isDisabled(), 'Read-only scan keeps import behind explicit confirmation');
         await page.goto(base+'wp-admin/options-general.php');
         check(await page.locator('link#uibms-seo-settings-css').count()===0, 'No settings stylesheet on unrelated WordPress admin page');
         await page.goto(base);

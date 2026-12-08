@@ -45,12 +45,12 @@ function settings_page(): void {
     require_once __DIR__ . '/migration.php';
     $options = settings();
     ?>
-    <div class="wrap">
+    <div class="wrap uibms-seo-settings">
         <h1><?php esc_html_e('SEO Settings', 'uibms-seo'); ?></h1>
         <?php settings_errors(); conflict_notice(); ?>
         <form action="options.php" method="post">
             <?php settings_fields('uibms_seo'); ?>
-            <details open>
+            <details class="uibms-seo-section" open>
                 <summary><strong><?php esc_html_e('General', 'uibms-seo'); ?></strong></summary>
                 <table class="form-table" role="presentation"><tr>
                     <th scope="row"><?php esc_html_e('Metadata output', 'uibms-seo'); ?></th>
@@ -62,8 +62,7 @@ function settings_page(): void {
                     </td>
                 </tr></table>
             </details>
-            <hr>
-            <details>
+            <details class="uibms-seo-section">
                 <summary><strong><?php esc_html_e('Metadata', 'uibms-seo'); ?></strong></summary>
                 <table class="form-table" role="presentation">
                     <?php foreach (['title_template' => __('Title template', 'uibms-seo'), 'description_template' => __('Description template', 'uibms-seo')] as $key => $label) : ?>
@@ -75,8 +74,7 @@ function settings_page(): void {
                         <p class="description"><?php esc_html_e('Empty templates restore the defaults. Individual page overrides take precedence.', 'uibms-seo'); ?></p></td></tr>
                 </table>
             </details>
-            <hr>
-            <details>
+            <details class="uibms-seo-section">
                 <summary><strong><?php esc_html_e('Social sharing', 'uibms-seo'); ?></strong></summary>
                 <table class="form-table" role="presentation"><tr><th scope="row"><?php esc_html_e('Global fallback image', 'uibms-seo'); ?></th><td>
                     <?php image_control('uibms_seo_settings[social_image]', (int) $options['social_image']); ?>
