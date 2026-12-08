@@ -23,7 +23,11 @@ function schema_registry(): array {
         'Person' => [$business, ['name', 'url', 'job_title']],
         'LocalBusiness' => [$business, ['name', 'url', 'telephone', 'address']],
         'Corporation' => [$business, ['name', 'url']],
-        'ProfessionalService' => [$business, ['name', 'url', 'telephone', 'address']],
+        'Restaurant' => [$business, ['name', 'url', 'telephone', 'address']],
+        'Hotel' => [$business, ['name', 'url', 'telephone', 'address']],
+        'Store' => [$business, ['name', 'url', 'telephone', 'address']],
+        'Event' => [__('Events', 'uibms-seo'), ['name', 'start_date', 'end_date', 'venue', 'address']],
+        'MusicEvent' => [__('Events', 'uibms-seo'), ['name', 'start_date', 'end_date', 'venue', 'address']],
         'Service' => [$commerce, ['name', 'service_type', 'area_served']],
         'Product' => [$commerce, ['name', 'brand', 'sku']],
         'SoftwareApplication' => [$technology, ['name', 'operating_system', 'application_category']],
@@ -49,7 +53,10 @@ function schema_properties(): array {
         'sku' => ['label' => __('SKU', 'uibms-seo'), 'kind' => 'text', 'property' => 'sku'],
         'operating_system' => ['label' => __('Operating system', 'uibms-seo'), 'kind' => 'text', 'property' => 'operatingSystem'],
         'application_category' => ['label' => __('Application category', 'uibms-seo'), 'kind' => 'text', 'property' => 'applicationCategory'],
-        'creator' => ['label' => __('Author name', 'uibms-seo'), 'kind' => 'text', 'property' => 'author'],
+        'creator' => ['label' => __('Author (person) name', 'uibms-seo'), 'kind' => 'text', 'property' => 'author'],
+        'start_date' => ['label' => __('Start date (YYYY-MM-DD or ISO 8601 with timezone)', 'uibms-seo'), 'kind' => 'schema_date', 'property' => 'startDate'],
+        'end_date' => ['label' => __('End date (YYYY-MM-DD or ISO 8601 with timezone)', 'uibms-seo'), 'kind' => 'schema_date', 'property' => 'endDate'],
+        'venue' => ['label' => __('Public venue name', 'uibms-seo'), 'kind' => 'text', 'property' => 'location'],
         'isbn' => ['label' => __('ISBN', 'uibms-seo'), 'kind' => 'text', 'property' => 'isbn'],
     ];
 }
@@ -168,11 +175,30 @@ function schema_entity_node(string $type, string $url, \WP_Post $post, array $me
         }
         $node[$definition['property']] = $value;
     }
-    // A named local business without an actual address should not be asserted.
-    if (in_array($type, ['LocalBusiness', 'ProfessionalService'], true) && empty($node['address'])) {
+    // Do not emit an incomplete local business or event claim.
+    if (in_array($type, ['LocalBusiness', 'Restaurant', 'Hotel', 'Store'], true) && empty($node['address'])) {
         return null;
     }
+    if (in_array($type, ['Event', 'MusicEvent'], true)) {
+        if (empty($node['startDate']) || empty($node['location']) || empty($node['address'])) {
+            return null;
+        }
+        if (!empty($node['endDate']) && strtotime($node['endDate']) < strtotime($node['startDate'])) {
+            return null;
+        }
+        $node['location'] = ['@type' => 'Place', 'name' => $node['location'], 'address' => $node['address']];
+        unset($node['address']);
+    }
     return $node;
+}
+
+function schema_date(string $value): string {
+    $value = trim($value);
+    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d))?$/D', $value, $parts)
+        || !checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+        return '';
+    }
+    return strtotime($value) !== false ? $value : '';
 }
 
 function valid_isbn(string $value): bool {

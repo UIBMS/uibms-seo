@@ -5,6 +5,26 @@
     const t = (text) => __(text, 'uibms-seo');
 
     function init() {
+        document.querySelectorAll('[data-uibms-schema]').forEach((panel) => {
+            const select = panel.querySelector('[data-uibms-schema-type]');
+            const search = panel.querySelector('[data-uibms-schema-search]');
+            if (!select || !search) return;
+            const update = () => {
+                const value = select.value || panel.dataset.uibmsSchemaDefault;
+                panel.querySelectorAll('[data-uibms-schema-property]').forEach((row) => {
+                    row.hidden = !row.dataset.uibmsSchemaProperty.split(',').includes(value);
+                });
+                const query = search.value.trim().toLowerCase();
+                Array.from(select.options).forEach((option) => {
+                    option.hidden = !!query && !!option.value && option.value !== 'none'
+                        && option.value !== select.value && !option.textContent.toLowerCase().includes(query)
+                        && !(option.parentElement.label || '').toLowerCase().includes(query);
+                });
+            };
+            search.addEventListener('input', update);
+            select.addEventListener('change', update);
+            update();
+        });
         document.querySelectorAll('[data-uibms-image]').forEach((container) => {
             const input = container.querySelector('[data-uibms-image-id]');
             const preview = container.querySelector('[data-uibms-image-preview]');
@@ -67,7 +87,7 @@
             const data = { meta: {} };
             metaFields.forEach((field) => {
                 const match = field.name.match(/^uibms_meta\[(.+)\]$/);
-                if (match) data.meta[match[1]] = match[1].endsWith('_social_image') ? Number(field.value) || 0 : field.value;
+                if (match && (field.type !== 'checkbox' || field.checked)) data.meta[match[1]] = match[1].endsWith('_social_image') ? Number(field.value) || 0 : field.value;
             });
             const editor = wp.data && wp.data.select && wp.data.select('core/editor');
             if (editor && editor.getCurrentPostId && Number(editor.getCurrentPostId()) === id) {

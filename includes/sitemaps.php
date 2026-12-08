@@ -9,8 +9,9 @@ function public_types(): array {
 }
 
 function public_taxonomies(): array {
-    return array_filter(get_taxonomies(['public' => true], 'objects'), static function ($tax) {
-        return is_taxonomy_viewable($tax) && (bool) array_intersect($tax->object_type, array_keys(public_types()));
+    $types = array_keys(public_types());
+    return array_filter(get_taxonomies(['public' => true], 'objects'), static function ($tax) use ($types) {
+        return is_taxonomy_viewable($tax) && (bool) array_intersect($tax->object_type, $types);
     });
 }
 
@@ -130,7 +131,7 @@ function sitemap_entry(array $entry, \WP_Post $post, string $type): array {
     return $entry;
 }
 
-function sitemap_term_entry(array $entry, \WP_Term $term, string $taxonomy): array {
+function sitemap_term_entry(array $entry, int $term_id, string $taxonomy, \WP_Term $term): array {
     if (!output_enabled() || !using_native_extension()) {
         return $entry;
     }
@@ -200,7 +201,7 @@ function register_sitemap_hooks(): void {
     add_filter('wp_sitemaps_taxonomies_query_args', __NAMESPACE__ . '\sitemap_term_args', 99, 2);
     add_filter('wp_sitemaps_max_urls', __NAMESPACE__ . '\sitemap_page_size', 99, 2);
     add_filter('wp_sitemaps_posts_entry', __NAMESPACE__ . '\sitemap_entry', 99, 3);
-    add_filter('wp_sitemaps_taxonomies_entry', __NAMESPACE__ . '\sitemap_term_entry', 99, 3);
+    add_filter('wp_sitemaps_taxonomies_entry', __NAMESPACE__ . '\sitemap_term_entry', 99, 4);
     add_filter('wp_sitemaps_posts_show_on_front_entry', __NAMESPACE__ . '\sitemap_home_entry', 99);
     add_action('template_redirect', __NAMESPACE__ . '\install_sitemap_renderer', 9);
     add_action('template_redirect', __NAMESPACE__ . '\legacy_sitemap_alias', 20);

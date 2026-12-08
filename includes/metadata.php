@@ -11,6 +11,17 @@ function defaults(): array {
         'title_template' => '{title} – {site}',
         'description_template' => '{excerpt}',
         'social_image' => 0,
+        'sitemap_enabled' => true,
+        'sitemap_images' => true,
+        'sitemap_authors' => false,
+        'sitemap_excluded_types' => [],
+        'sitemap_excluded_taxonomies' => [],
+        'schema_enabled' => true,
+        'schema_defaults' => [],
+        'identity_type' => '',
+        'identity_name' => '',
+        'identity_image' => 0,
+        'verification' => [],
     ];
 }
 
@@ -20,7 +31,7 @@ function settings(): array {
 }
 
 function fields(): array {
-    return [
+    return array_merge([
         '_uibms_seo_title' => 'text',
         '_uibms_seo_description' => 'textarea',
         '_uibms_seo_canonical' => 'url',
@@ -29,7 +40,8 @@ function fields(): array {
         '_uibms_seo_social_title' => 'text',
         '_uibms_seo_social_description' => 'textarea',
         '_uibms_seo_social_image' => 'image',
-    ];
+        '_uibms_seo_sitemap_exclude' => 'exclude',
+    ], schema_fields());
 }
 
 function eligible_type(string $type): bool {
@@ -74,6 +86,12 @@ function sanitize_value(string $kind, $value) {
             return $value === 'noindex' ? 'noindex' : '';
         case 'follow':
             return $value === 'nofollow' ? 'nofollow' : '';
+        case 'exclude':
+            return $value === '1' ? '1' : '';
+        case 'schema_type':
+            return schema_type_value($value);
+        case 'schema_date':
+            return schema_date($value);
         case 'textarea':
             return sanitize_textarea_field($value);
         default:
@@ -272,6 +290,8 @@ function register_frontend(): void {
     add_filter('get_canonical_url', __NAMESPACE__ . '\canonical_url', 20, 2);
     add_filter('wp_robots', __NAMESPACE__ . '\robots', 20);
     add_action('wp_head', __NAMESPACE__ . '\render_head', 5);
+    add_action('wp_head', __NAMESPACE__ . '\render_schema', 20);
+    add_action('wp_head', __NAMESPACE__ . '\render_verification', 5);
 }
 
 function frontend_context(): bool {
@@ -299,7 +319,18 @@ function current_metadata(): ?array {
     static $cache = [];
     $post = current_post();
     if (!$post) {
-        return null;
+        if (is_singular() || is_home()) {
+            return null;
+        }
+        $term = current_term();
+        if ($term) {
+            $key = 'term:' . $term->term_id;
+            if (!isset($cache[$key])) {
+                $cache[$key] = term_metadata($term);
+            }
+            return $cache[$key];
+        }
+        return archive_metadata();
     }
     if (!isset($cache[$post->ID])) {
         $cache[$post->ID] = metadata_for_post($post);
@@ -387,8 +418,12 @@ function render_head(): void {
             'image' => public_image((int) settings()['social_image'])];
         $url = home_url('/');
         printf("<link rel=\"canonical\" href=\"%s\" />\n", esc_url($url));
+    } elseif (is_archive() && $data && !paginated() && ($url = archive_url())) {
+        printf("<link rel=\"canonical\" href=\"%s\" />\n", esc_url($url));
+        if ($data['social_title'] === '') {
+            $data['social_title'] = plain(wp_get_document_title());
+        }
     } else {
-        // Taxonomy and other archive-specific metadata is deferred to SEO-02.
         return;
     }
     // Avoid repeating first-page descriptions/social metadata on paginated content.

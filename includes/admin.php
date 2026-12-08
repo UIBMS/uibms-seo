@@ -12,7 +12,7 @@ function sanitize_settings($input): array {
         $result[$key] = $value !== '' ? $value : defaults()[$key];
     }
     $result['social_image'] = sanitize_value('image', $input['social_image'] ?? 0);
-    return $result;
+    return sanitize_seo02_settings($input, $result);
 }
 
 function register_settings(): void {
@@ -80,7 +80,7 @@ function settings_page(): void {
                     <p class="description"><?php esc_html_e('Used when neither a custom social image nor an eligible featured image is available. Suggested dimensions: 1200 × 630 pixels.', 'uibms-seo'); ?></p>
                 </td></tr></table>
             </details>
-            <?php submit_button(); ?>
+            <?php seo02_settings_sections($options); submit_button(); ?>
         </form>
     </div>
     <?php
@@ -109,7 +109,7 @@ function enqueue_editor(): void {
     }
     wp_enqueue_script('uibms-seo-editor', plugins_url('assets/editor.js', FILE),
         ['wp-plugins', 'wp-edit-post', 'wp-editor', 'wp-element', 'wp-components', 'wp-data', 'wp-block-editor', 'wp-api-fetch', 'wp-i18n'], VERSION, true);
-    wp_localize_script('uibms-seo-editor', 'uibmsSEO', ['outputEnabled' => output_enabled() ? '1' : '0']);
+    wp_localize_script('uibms-seo-editor', 'uibmsSEO', ['outputEnabled' => output_enabled() ? '1' : '0', 'schema' => schema_ui_config()]);
     wp_set_script_translations('uibms-seo-editor', 'uibms-seo');
 }
 
@@ -158,6 +158,7 @@ function classic_box(\WP_Post $post): void {
             <?php image_control('uibms_meta[_uibms_seo_social_image]', $meta['_uibms_seo_social_image']); ?>
             <p class="description"><?php esc_html_e('Automatic: featured image, then global fallback. Suggested dimensions: 1200 × 630 pixels.', 'uibms-seo'); ?></p>
         </details><hr>
+        <?php classic_schema_controls($post, $meta); ?>
         <details><summary><?php esc_html_e('Advanced', 'uibms-seo'); ?></summary>
             <?php classic_text($meta, '_uibms_seo_canonical', __('Canonical URL', 'uibms-seo'), __('Automatic', 'uibms-seo')); ?>
             <?php foreach (['_uibms_seo_index' => [__('Indexing', 'uibms-seo'), 'noindex', __('Do not index', 'uibms-seo')], '_uibms_seo_follow' => [__('Following links', 'uibms-seo'), 'nofollow', __('Do not follow', 'uibms-seo')]] as $key => $field) : ?>
@@ -168,7 +169,10 @@ function classic_box(\WP_Post $post): void {
                     </select>
                 </p>
             <?php endforeach; ?>
-            <p class="description"><?php esc_html_e('Inherited privacy and indexing restrictions cannot be overridden here.', 'uibms-seo'); ?></p>
+            <p><input type="hidden" name="uibms_meta[_uibms_seo_sitemap_exclude]" value="">
+                <label><input type="checkbox" name="uibms_meta[_uibms_seo_sitemap_exclude]" value="1" <?php checked($meta['_uibms_seo_sitemap_exclude'], '1'); ?>>
+                <?php esc_html_e('Exclude from sitemap', 'uibms-seo'); ?></label></p>
+            <p class="description"><?php esc_html_e('Sitemap exclusion is separate from indexing. Inherited privacy and indexing restrictions cannot be overridden here.', 'uibms-seo'); ?></p>
         </details>
         <p data-uibms-preview-status class="description" role="status"></p>
     </div>
