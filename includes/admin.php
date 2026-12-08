@@ -109,7 +109,7 @@ function enqueue_editor(): void {
     }
     wp_enqueue_script('uibms-seo-editor', plugins_url('assets/editor.js', FILE),
         ['wp-plugins', 'wp-edit-post', 'wp-editor', 'wp-element', 'wp-components', 'wp-data', 'wp-block-editor', 'wp-api-fetch', 'wp-i18n'], VERSION, true);
-    wp_localize_script('uibms-seo-editor', 'uibmsSEO', ['outputEnabled' => output_enabled()]);
+    wp_localize_script('uibms-seo-editor', 'uibmsSEO', ['outputEnabled' => output_enabled() ? '1' : '0']);
     wp_set_script_translations('uibms-seo-editor', 'uibms-seo');
 }
 

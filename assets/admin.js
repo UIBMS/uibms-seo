@@ -1,0 +1,144 @@
+/* Scoped settings and Classic Editor controls. */
+(function (wp) {
+    'use strict';
+    const { __, sprintf } = wp.i18n;
+    const t = (text) => __(text, 'uibms-seo');
+
+    function init() {
+        document.querySelectorAll('[data-uibms-image]').forEach((container) => {
+            const input = container.querySelector('[data-uibms-image-id]');
+            const preview = container.querySelector('[data-uibms-image-preview]');
+            const choose = container.querySelector('[data-uibms-image-select]');
+            const remove = container.querySelector('[data-uibms-image-remove]');
+            if (!wp.media || !input || !choose || !remove || !preview) return;
+            let frame;
+            choose.addEventListener('click', () => {
+                if (!frame) {
+                    frame = wp.media({ title: t('Select social image'), library: { type: 'image' }, multiple: false });
+                    frame.on('select', () => {
+                        const image = frame.state().get('selection').first().toJSON();
+                        input.value = String(image.id);
+                        preview.textContent = '';
+                        const thumb = document.createElement('img');
+                        thumb.src = (image.sizes && image.sizes.thumbnail && image.sizes.thumbnail.url) || image.url;
+                        thumb.alt = image.alt || '';
+                        thumb.style.maxWidth = '150px';
+                        thumb.style.height = 'auto';
+                        preview.appendChild(thumb);
+                        remove.hidden = false;
+                        input.dispatchEvent(new Event('change', { bubbles: true }));
+                    });
+                }
+                frame.open();
+            });
+            remove.addEventListener('click', () => {
+                input.value = '0'; preview.textContent = ''; remove.hidden = true;
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+        });
+
+        const root = document.querySelector('[data-uibms-classic]');
+        if (!root || !wp.apiFetch) return;
+        const id = Number(root.dataset.uibmsClassic);
+        if (!id) return;
+        const metaFields = [...root.querySelectorAll('[name^="uibms_meta["]')];
+        const status = root.querySelector('[data-uibms-preview-status]');
+        let timer, sequence = 0, lastPayload = '';
+
+        function count(name, value) {
+            const node = root.querySelector('[data-uibms-count="' + name + '"]');
+            if (!node) return;
+            const size = Array.from(value || '').length;
+            const description = name === 'description', min = description ? 70 : 30, max = description ? 160 : 60;
+            let color = '#50575e', message = t('Short, but may be sufficient');
+            if (size === 0) {
+                message = description ? t('No description') : t('Missing resolved title');
+                if (!description) color = '#b32d2e';
+            } else if (size > max) {
+                color = '#8a4b08'; message = t('May be truncated');
+            } else if (size >= min) {
+                color = '#006b36'; message = t('Suggested length');
+            }
+            node.style.color = color;
+            node.textContent = sprintf(t('%1$d / %2$d suggested — %3$s'), size, max, message);
+        }
+
+        function payload() {
+            const data = { meta: {} };
+            metaFields.forEach((field) => {
+                const match = field.name.match(/^uibms_meta\[(.+)\]$/);
+                if (match) data.meta[match[1]] = match[1].endsWith('_social_image') ? Number(field.value) || 0 : field.value;
+            });
+            const editor = wp.data && wp.data.select && wp.data.select('core/editor');
+            if (editor && editor.getCurrentPostId && Number(editor.getCurrentPostId()) === id) {
+                ['title', 'content', 'excerpt', 'featured_media'].forEach((name) => {
+                    let value = editor.getEditedPostAttribute(name);
+                    if (value && typeof value.raw === 'string') value = value.raw;
+                    if (typeof value === 'string' || typeof value === 'number') data[name] = value;
+                });
+                return data;
+            }
+            [['title', 'title'], ['excerpt', 'excerpt'], ['content', 'content']].forEach(([name, elementId]) => {
+                const field = document.getElementById(elementId);
+                if (field) data[name] = field.value;
+            });
+            const tiny = window.tinymce && window.tinymce.get('content');
+            if (tiny && !tiny.isHidden()) data.content = tiny.getContent();
+            const featured = document.querySelector('#_thumbnail_id');
+            if (featured) data.featured_media = Number(featured.value) || 0;
+            return data;
+        }
+
+        function refresh(force) {
+            const data = payload(), serialized = JSON.stringify(data);
+            if (!force && serialized === lastPayload) return;
+            lastPayload = serialized;
+            window.clearTimeout(timer);
+            const request = ++sequence;
+            status.textContent = t('Updating preview…');
+            timer = window.setTimeout(() => {
+                wp.apiFetch({ path: '/uibms-seo/v1/preview/' + id, method: 'POST', data })
+                    .then((result) => {
+                        if (request !== sequence) return;
+                        ['title', 'description', 'url'].forEach((name) => {
+                            const node = root.querySelector('[data-uibms-preview-' + name + ']');
+                            if (node) node.textContent = result[name] || '';
+                        });
+                        ['title', 'description'].forEach((name) => {
+                            count(name, result[name]);
+                            const field = root.querySelector('#_uibms_seo_' + name);
+                            if (field) field.placeholder = result['automatic_' + name] || t('Automatic');
+                        });
+                        status.textContent = result.protected ? t('Protected or non-public content will not receive plugin-generated public metadata.') : '';
+                    })
+                    .catch(() => {
+                        if (request === sequence) status.textContent = t('Preview and character guidance are temporarily unavailable. Metadata can still be saved.');
+                    });
+            }, 350);
+        }
+
+        root.addEventListener('input', () => refresh(false));
+        root.addEventListener('change', () => refresh(false));
+        document.addEventListener('input', (event) => {
+            if (['title', 'excerpt', 'content', '_thumbnail_id'].includes(event.target.id)) refresh(false);
+        });
+        document.addEventListener('change', (event) => {
+            if (['title', 'excerpt', 'content', '_thumbnail_id'].includes(event.target.id)) refresh(false);
+        });
+        if (window.tinymce) {
+            const connect = (editor) => {
+                if (editor && editor.id === 'content') editor.on('input change undo redo', () => refresh(false));
+            };
+            connect(window.tinymce.get('content'));
+            window.tinymce.on('AddEditor', (event) => connect(event.editor));
+        }
+        // Gutenberg fallback metaboxes also react to unsaved document edits.
+        if (wp.data && wp.data.select && wp.data.select('core/editor') && wp.data.subscribe) {
+            wp.data.subscribe(() => refresh(false));
+        }
+        refresh(true);
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+})(window.wp);

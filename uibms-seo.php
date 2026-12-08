@@ -29,3 +29,4 @@ add_action('enqueue_block_editor_assets', __NAMESPACE__ . '\enqueue_editor');
 add_action('add_meta_boxes', __NAMESPACE__ . '\register_classic_box', 10, 2);
 add_action('save_post', __NAMESPACE__ . '\save_classic_metadata', 10, 2);
 register_activation_hook(FILE, __NAMESPACE__ . '\pause_on_conflict');
+add_action('activated_plugin', __NAMESPACE__ . '\pause_on_conflict', 10, 0);

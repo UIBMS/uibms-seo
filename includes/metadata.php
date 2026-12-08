@@ -181,6 +181,7 @@ function plain($value): string {
         return '';
     }
     // Do not execute shortcodes or dynamic blocks while producing metadata.
+    $value = preg_replace('~</(?:p|div|li|h[1-6]|section|article|blockquote|tr)>|<br\s*/?>~i', '$0 ', $value) ?? $value;
     $value = wp_strip_all_tags(strip_shortcodes($value), true);
     $value = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     $normalized = preg_replace('/[\s\p{Z}]+/u', ' ', $value);
@@ -212,8 +213,10 @@ function metadata_for_post(\WP_Post $post, ?array $meta = null, ?array $draft = 
         $automatic_title = $title !== '' ? $title : $site;
     }
     $automatic_description = template((string) $options['description_template'], $tokens);
-    $resolved_title = plain($meta['_uibms_seo_title'] ?? '') ?: $automatic_title;
-    $resolved_description = plain($meta['_uibms_seo_description'] ?? '') ?: $automatic_description;
+    $custom_title = plain($meta['_uibms_seo_title'] ?? '');
+    $custom_description = plain($meta['_uibms_seo_description'] ?? '');
+    $resolved_title = $custom_title !== '' ? $custom_title : $automatic_title;
+    $resolved_description = $custom_description !== '' ? $custom_description : $automatic_description;
     $image_id = (int) ($meta['_uibms_seo_social_image'] ?? 0);
     $featured_id = isset($draft['featured_media']) ? absint($draft['featured_media']) : (int) get_post_thumbnail_id($post);
     $image = null;
@@ -275,7 +278,15 @@ function current_post(): ?\WP_Post {
     if (!frontend_context() || (!is_singular() && !is_home())) {
         return null;
     }
-    $post = is_home() ? get_post((int) get_option('page_for_posts')) : get_queried_object();
+    if (is_home()) {
+        $posts_page = (int) get_option('page_for_posts');
+        if (is_front_page() || $posts_page <= 0) {
+            return null;
+        }
+        $post = get_post($posts_page);
+    } else {
+        $post = get_queried_object();
+    }
     return public_post($post) ? $post : null;
 }
 
@@ -322,7 +333,7 @@ function robots(array $directives): array {
         return $directives;
     }
     $queried = is_singular() ? get_queried_object() : null;
-    if (is_search() || is_attachment() || ($queried instanceof \WP_Post && !public_post($queried))) {
+    if (is_search() || is_preview() || is_attachment() || ($queried instanceof \WP_Post && !public_post($queried))) {
         unset($directives['index']);
         $directives['noindex'] = true;
     }
@@ -364,7 +375,7 @@ function render_head(): void {
                 printf("<link rel=\"canonical\" href=\"%s\" />\n", esc_url($url));
             }
         }
-    } elseif (is_home() && !get_option('page_for_posts') && !paginated()) {
+    } elseif (is_home() && is_front_page() && !paginated()) {
         $description = plain(get_bloginfo('description', 'raw'));
         $data = ['title' => plain(wp_get_document_title()), 'description' => $description,
             'social_title' => plain(wp_get_document_title()), 'social_description' => $description,
