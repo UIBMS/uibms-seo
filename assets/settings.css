@@ -48,6 +48,8 @@
 
 .uibms-seo-structured-data .uibms-business-field {
     min-inline-size: 0;
+    display: grid;
+    grid-template-rows: 1fr auto;
 }
 
 .uibms-seo-structured-data .uibms-business-field > label {
