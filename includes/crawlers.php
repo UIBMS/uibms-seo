@@ -164,7 +164,7 @@ function crawler_robots_output(string $text, $public): string {
     return robots_append_blocks($text, crawler_effective_policies(settings()));
 }
 
-function native_robots_source(): ?string {
+function native_robots_source(bool $include_plugin = true): ?string {
     // Local inspection only: never fetch a website on a frontend request.
     $physical = physical_robots_path();
     if ($physical !== '') {
@@ -183,7 +183,18 @@ function native_robots_source(): ?string {
     }
     $base = "User-agent: *\nDisallow: " . wp_parse_url(admin_url(), PHP_URL_PATH)
         . "\nAllow: " . wp_parse_url(admin_url('admin-ajax.php'), PHP_URL_PATH) . "\n";
-    $text = apply_filters('robots_txt', $base, (bool) get_option('blog_public'));
+    if ($include_plugin) {
+        $text = apply_filters('robots_txt', $base, (bool) get_option('blog_public'));
+    } else {
+        // Settings preview: inspect the native/third-party source without
+        // mistaking our appended groups for independently owned rules.
+        remove_filter('robots_txt', __NAMESPACE__ . '\crawler_robots_output', PHP_INT_MAX);
+        try {
+            $text = apply_filters('robots_txt', $base, (bool) get_option('blog_public'));
+        } finally {
+            add_filter('robots_txt', __NAMESPACE__ . '\crawler_robots_output', PHP_INT_MAX, 2);
+        }
+    }
     return is_string($text) ? $text : null;
 }
 

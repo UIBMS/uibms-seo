@@ -9,13 +9,16 @@ const INDEXNOW_ENDPOINT = 'https://api.indexnow.org/indexnow';
 const INDEXNOW_QUEUE_LIMIT = 250;
 const INDEXNOW_BATCH_LIMIT = 25;
 
-function indexnow_key(): string {
-    $key = settings()['indexnow_key'] ?? '';
+function indexnow_key_value($key): string {
     return is_string($key) && preg_match('/^[A-Za-z0-9-]{8,128}$/D', $key) ? $key : '';
 }
 
+function indexnow_key(): string {
+    return indexnow_key_value(settings()['indexnow_key'] ?? '');
+}
+
 function indexnow_active(): bool {
-    return discovery_active() && !empty(settings()['indexnow_enabled']) && indexnow_key() !== '';
+    return !empty(settings()['indexnow_enabled']) && indexnow_key() !== '' && discovery_active();
 }
 
 function indexnow_state(): array {
@@ -127,6 +130,7 @@ function indexnow_capture_before(int $id): void {
     if (!indexnow_active()) {
         return;
     }
+    indexnow_previous($id, null, true);
     $post = get_post($id);
     $url = discovery_post_url($post);
     if ($url) {
@@ -389,6 +393,20 @@ function indexnow_dispatch(): void {
             indexnow_clear_pending();
             return;
         }
+        // Re-read post and metadata caches after potentially slow preflight
+        // requests; avoid sending content that changed eligibility meanwhile.
+        foreach ($send as $hash => $item) {
+            wp_cache_delete((int) $item['id'], 'posts');
+            wp_cache_delete((int) $item['id'], 'post_meta');
+            if (!indexnow_candidate($item)) {
+                $skipped[$hash] = $item;
+                unset($send[$hash]);
+            }
+        }
+        if (!$send) {
+            indexnow_finish($snapshot, [], $skipped, [], 'no_eligible_urls');
+            return;
+        }
         $host = (string) wp_parse_url(home_url('/'), PHP_URL_HOST);
         $payload = wp_json_encode(['host' => $host, 'key' => $preflight['key'], 'keyLocation' => $preflight['location'],
             'urlList' => array_values(array_column($send, 'url'))]);
@@ -425,14 +443,16 @@ function indexnow_clear_pending(): void {
 function indexnow_settings_changed($old, $new, $option = null): void {
     $old = is_array($old) ? $old : [];
     $new = is_array($new) ? $new : [];
-    if (empty($new['indexnow_enabled']) || empty($new['output_enabled'])
-        || empty($old['indexnow_enabled']) || ($old['indexnow_key'] ?? '') !== ($new['indexnow_key'] ?? '')) {
+    $was_enabled = !empty($old['indexnow_enabled']);
+    $is_enabled = !empty($new['indexnow_enabled']) && !empty($new['output_enabled']);
+    if (($was_enabled && (!$is_enabled || empty($old['output_enabled']) || ($old['indexnow_key'] ?? '') !== ($new['indexnow_key'] ?? '')))
+        || (!$was_enabled && $is_enabled && get_option(INDEXNOW_STATE, false) !== false)) {
         indexnow_clear_pending();
     }
 }
 
 function indexnow_privacy_changed($old, $new): void {
-    if (!$new) {
+    if (!$new && (!empty(settings()['indexnow_enabled']) || get_option(INDEXNOW_STATE, false) !== false)) {
         indexnow_clear_pending();
     }
 }

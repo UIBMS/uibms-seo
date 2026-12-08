@@ -135,7 +135,8 @@ function llms_text(): ?string {
 }
 
 function discovery_endpoint(): void {
-    if (!discovery_active()) {
+    if (!is_404() || !in_array($_SERVER['REQUEST_METHOD'] ?? '', ['GET', 'HEAD'], true)
+        || (!indexnow_active() && empty(settings()['llms_enabled'])) || !discovery_active()) {
         return;
     }
     $key = indexnow_key();
