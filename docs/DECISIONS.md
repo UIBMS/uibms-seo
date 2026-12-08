@@ -111,6 +111,19 @@ Record owner-approved decisions here before implementation. Unapproved details r
 - Optional llms.txt disabled by default, marked experimental, generated only from eligible public content. No claim of universal adoption or ranking improvement.
 - No paid APIs, mandatory accounts or external connections; preserve privacy. Validate crawler policies and registry against official provider documentation before implementation/release.
 
+## Decision 11 — Data storage and essential migration
+
+**Status:** Approved by owner, 2026-12-08 (Option B — Essential migration, following discussion of alternatives).
+
+- Retain native WordPress storage: post metadata, term metadata and global options; no custom database tables.
+- Include a small, optional, admin-only, one-time essential metadata importer. Prioritize Rank Math; consider additional source adapters progressively only where mappings are documented and validated. No requirement to support every competing plugin in the first release.
+- Essential scope: explicit SEO titles, descriptions, canonical URLs, supported robots/indexing directives, social titles/descriptions and image references; equivalent taxonomy metadata where supported. Import only faithfully mappable values. Do not copy incompatible template syntax or silently reinterpret indexing intent.
+- Complex schema graphs, redirect rules, proprietary settings, analytics, historical scores and full configuration cloning are outside essential importer scope. Detect and report relevant unsupported data and advise preserving existing redirect behavior separately before switching. Never claim lossless full migration when unsupported features exist.
+- Provide a compact Migration section under Settings → SEO. Use read-only preflight/preview, clear mapped/unsupported counts, explicit confirmation, bounded processing and an import summary. Do not automatically deactivate source plugins or delete their data.
+- Preserve source data and existing UIBMS SEO values by default; repeated imports must be safe and avoid duplication. Any overwrite must be explicitly authorized. Keep data through updates and deactivation; preserve on uninstall by default, with separate confirmed removal if implemented.
+- Prevent competing frontend metadata ownership; verify conflicts before takeover. Migration must not be required for fresh installations, must have zero frontend overhead or permanent dependency on the source plugin, and must not introduce custom tables or continuous background processes.
+- The exact first-release adapter and field mappings, supported source versions, unsupported-data detection, and acceptance fixtures remain to be established before implementation. Full migration remains deferred, not approved by this decision.
+
 ## Next decision
 
-Decision 11 — Migration and data storage (pending owner approval).
+Decision 12 — Permanent validation requirements (pending owner approval).
