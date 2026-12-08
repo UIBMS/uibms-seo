@@ -289,7 +289,7 @@ function indexnow_retry_delay(int $attempt, $response = null): int {
  * edit replaces the token; never remove a newer queued edit by accident.
  */
 function indexnow_finish(array $snapshot, array $accepted, array $skipped, array $retry, string $status, int $delay = 0): void {
-    indexnow_change_state(static function (array &$state) use ($snapshot, $accepted, $skipped, $retry, $status, $delay) {
+    $change = static function (array &$state) use ($snapshot, $accepted, $skipped, $retry, $status, $delay) {
         $now = time();
         foreach ($snapshot as $hash => $item) {
             $current = $state['queue'][$hash] ?? [];
@@ -313,7 +313,13 @@ function indexnow_finish(array $snapshot, array $accepted, array $skipped, array
         }
         $state['last'] = ['time' => $now, 'status' => $status, 'accepted' => count($accepted), 'skipped' => count($skipped)];
         $state['not_before'] = $state['queue'] && $delay > 0 ? $now + $delay : 0;
-    });
+    };
+    for ($i = 0; $i < 3; $i++) {
+        if (indexnow_change_state($change)) {
+            break;
+        }
+        usleep(10000);
+    }
     indexnow_schedule(time() + $delay);
 }
 

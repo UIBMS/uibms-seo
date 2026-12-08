@@ -120,6 +120,15 @@ function robots_plan(string $text, array $policies): array {
         }
         $plan['append'][] = $agent;
     }
+    $size = strlen($text) + strlen("\n\n# UIBMS SEO: explicit crawler restrictions\nDisallow: /\n");
+    foreach ($plan['append'] as $agent) {
+        $size += strlen('User-agent: ' . $agent . "\n");
+    }
+    if ($size > 500 * 1024) {
+        $plan['skipped'] = $blocked;
+        $plan['append'] = [];
+        $plan['reason'] = 'size_limit';
+    }
     return $plan;
 }
 
