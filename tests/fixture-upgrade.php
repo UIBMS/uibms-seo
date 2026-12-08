@@ -7,7 +7,7 @@ function upgrade_assert($value, string $message): void {
     echo "PASS: $message\n";
 }
 $stage = getenv('UPGRADE_STAGE');
-$expected = in_array($stage,['seed','rollback'],true) ? '0.1.0-rc.5' : '0.1.0-rc.6';
+$expected = in_array($stage,['seed','rollback'],true) ? '0.1.0-rc.5' : '0.1.0-rc.7';
 upgrade_assert(UIBMS\SEO\VERSION === $expected, $stage . ' actual installed package version ' . $expected);
 if ($stage === 'seed') {
     $id = wp_insert_post(['post_type'=>'post','post_status'=>'publish','post_title'=>'Upgrade fixture','post_content'=>'Public fixture.'],true);

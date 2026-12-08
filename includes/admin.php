@@ -127,6 +127,7 @@ function enqueue_admin_assets(string $hook): void {
         return;
     }
     if ($settings_screen) {
+        wp_enqueue_style('uibms-seo-settings', plugins_url('assets/settings.css', FILE), [], VERSION);
         wp_enqueue_script('uibms-seo-migration', plugins_url('assets/migration.js', FILE), ['wp-i18n'], VERSION, true);
         wp_set_script_translations('uibms-seo-migration', 'uibms-seo');
     }

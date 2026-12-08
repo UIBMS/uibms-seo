@@ -1,0 +1,165 @@
+/* Native WordPress settings layout; loaded only on Settings > SEO. */
+.uibms-seo-structured-data .form-table {
+    max-inline-size: 64rem;
+    table-layout: fixed;
+}
+
+.uibms-seo-structured-data .form-table > tbody > tr > td {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
+.uibms-seo-structured-data .form-table > tbody > tr[data-uibms-business-row] > th,
+.uibms-seo-structured-data .form-table > tbody > tr[data-uibms-business-row] > td {
+    vertical-align: top;
+    padding-block: 0.875rem;
+}
+
+.uibms-seo-structured-data .form-table > tbody > tr[data-uibms-business-row]:not([hidden]) > td {
+    padding-inline-end: 0;
+}
+
+.uibms-seo-structured-data [data-uibms-business-row][hidden],
+.uibms-seo-structured-data [data-uibms-hours-intervals][hidden] {
+    display: none;
+}
+
+.uibms-seo-structured-data #uibms_identity_type,
+.uibms-seo-structured-data #uibms_identity_name,
+.uibms-seo-structured-data #uibms_business_type,
+.uibms-seo-structured-data [data-uibms-business-row] textarea {
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: 44rem;
+    margin: 0;
+}
+
+.uibms-seo-structured-data .uibms-business-fields,
+.uibms-seo-structured-data .uibms-business-intervals {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 0.75rem 1rem;
+    max-inline-size: 44rem;
+}
+
+.uibms-seo-structured-data .uibms-business-field-wide {
+    grid-column: 1 / -1;
+}
+
+.uibms-seo-structured-data .uibms-business-field {
+    min-inline-size: 0;
+}
+
+.uibms-seo-structured-data .uibms-business-field > label {
+    display: block;
+    font-weight: 500;
+    line-height: 1.4;
+    margin-block-end: 0.25rem;
+}
+
+.uibms-seo-structured-data .uibms-business-field > input {
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    margin: 0;
+}
+
+.uibms-seo-structured-data [data-uibms-business-row] textarea {
+    display: block;
+    min-block-size: 5rem;
+    resize: vertical;
+}
+
+.uibms-seo-structured-data [data-uibms-business-row] .description {
+    max-inline-size: 44rem;
+    margin-block-start: 0.5rem;
+    margin-block-end: 0;
+    line-height: 1.5;
+}
+
+.uibms-seo-structured-data .uibms-business-confirm {
+    display: block;
+    margin-block-start: 0.75rem;
+    max-inline-size: 44rem;
+}
+
+.uibms-seo-structured-data .uibms-business-extra {
+    margin-block-start: 0.875rem;
+}
+
+.uibms-seo-structured-data [data-uibms-business-row] [data-uibms-image-preview]:empty {
+    display: none;
+}
+
+.uibms-seo-structured-data .uibms-business-week {
+    max-inline-size: 44rem;
+}
+
+.uibms-seo-structured-data .uibms-business-week > summary {
+    cursor: pointer;
+}
+
+.uibms-seo-structured-data [data-uibms-business-hours] {
+    box-sizing: border-box;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0.625rem 0;
+    border: 0;
+    border-block-end: 1px solid #dcdcde;
+}
+
+.uibms-seo-structured-data [data-uibms-business-hours]:last-child {
+    border-block-end: 0;
+}
+
+.uibms-seo-structured-data .uibms-business-day {
+    display: grid;
+    grid-template-columns: minmax(0, 8rem) minmax(0, 1fr);
+    gap: 0.5rem 1rem;
+    align-items: center;
+}
+
+.uibms-seo-structured-data .uibms-business-day > label {
+    font-weight: 500;
+}
+
+.uibms-seo-structured-data .uibms-business-day > select {
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: 16rem;
+    min-inline-size: 0;
+    margin: 0;
+}
+
+.uibms-seo-structured-data .uibms-business-intervals {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    margin-block-start: 0.75rem;
+}
+
+@media (max-width: 782px) {
+    .uibms-seo-structured-data .form-table {
+        table-layout: auto;
+    }
+
+    .uibms-seo-structured-data .form-table > tbody > tr[data-uibms-business-row] > th {
+        padding-block-end: 0.25rem;
+    }
+
+    .uibms-seo-structured-data .form-table > tbody > tr[data-uibms-business-row] > td {
+        padding-block-start: 0.25rem;
+        padding-block-end: 0.75rem;
+    }
+
+    .uibms-seo-structured-data .uibms-business-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .uibms-seo-structured-data .uibms-business-day {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .uibms-seo-structured-data .uibms-business-day > select {
+        max-inline-size: 100%;
+    }
+}

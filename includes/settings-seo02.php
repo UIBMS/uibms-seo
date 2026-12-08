@@ -79,7 +79,7 @@ function schema_options(string $selected, string $automatic): void {
 function seo02_settings_sections(array $options): void {
     ?>
     <hr>
-    <details>
+    <details class="uibms-seo-structured-data">
         <summary><strong><?php esc_html_e('Structured data', 'uibms-seo'); ?></strong></summary>
         <table class="form-table" role="presentation">
             <tr><th scope="row"><?php esc_html_e('Schema output', 'uibms-seo'); ?></th><td>
