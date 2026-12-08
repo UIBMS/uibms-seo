@@ -100,6 +100,17 @@ Record owner-approved decisions here before implementation. Unapproved details r
 - Avoid scheduled sitemap rebuilding and unnecessary database storage. Validate image sitemap extensions against actual XML output, and do not claim native WordPress alone supplies them.
 - Exact default rules for newly registered types, archive handling and image extensions must be tested against real WordPress registrations and compatibility cases before release.
 
+## Decision 10 — Traditional and AI crawler management
+
+**Status:** Approved by owner, 2026-12-08 (Option C).
+
+- Traditional and AI search crawlers allowed by default subject to existing restrictions and WordPress visibility settings; never silently remove or weaken existing restrictions. AI training policy inherits existing behavior by default.
+- Provide category-level preferences with optional individual crawler overrides in a collapsed section. Maintain an expandable registry of documented user agents and their actual purposes. Distinguish search, training and other AI usage where providers support independent controls; do not imply independent control where infrastructure is shared.
+- Extend native WordPress robots.txt output. Preserve existing rules, including relevant wildcard restrictions when adding specific user-agent groups, and prevent conflicting or unexpectedly permissive rules. Detect physical robots.txt or third-party ownership and communicate limitations rather than silently overwrite. Treat robots.txt as voluntary crawler instructions, not access control.
+- Optional IndexNow disabled until explicitly enabled. Notify participating engines only for eligible public URL changes (including appropriate deletion notifications for previously public URLs); no private or protected URL disclosure, no external requests during frontend rendering, use bounded asynchronous delivery and deduplication.
+- Optional llms.txt disabled by default, marked experimental, generated only from eligible public content. No claim of universal adoption or ranking improvement.
+- No paid APIs, mandatory accounts or external connections; preserve privacy. Validate crawler policies and registry against official provider documentation before implementation/release.
+
 ## Next decision
 
-Decision 10 — Traditional and AI crawler management (pending owner approval).
+Decision 11 — Migration and data storage (pending owner approval).
