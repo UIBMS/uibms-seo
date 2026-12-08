@@ -1,7 +1,7 @@
 # Handover
 
 ## Current state
-SEO-00 foundation v0.0.1 merged into main (PR #1). Bootstrap only; no frontend SEO output changes. All twelve foundational decisions are now owner-approved (2026-12-08). SEO-01 development implementation v0.0.2 is prepared; no full CI or demo deployment yet. Proposed minimums remain WordPress 6.4 and PHP 8.1; modern supported versions prioritized.
+SEO-00 foundation v0.0.1 merged into main (PR #1). Bootstrap only; no frontend SEO output changes. All twelve foundational decisions are now owner-approved (2026-12-08). SEO-01 development implementation v0.0.2 merged into main (PR #2; merge commit b879cae25d713cacac3eb48aed2db4d8c77236b9). No CI, WordPress runtime/browser validation, generated ZIP artifact or demo deployment performed. Proposed minimums remain WordPress 6.4 and PHP 8.1; modern supported versions prioritized.
 
 ## Authoritative documents
 - [DECISIONS.md](DECISIONS.md): all 12 approved foundational decisions, including native UI, automatic metadata, advisory character guidance, social sharing, expandable schema registry, native sitemaps and custom post type discovery, crawler controls and essential migration.
@@ -27,5 +27,5 @@ Manual CI at major milestones and stable releases, not routine development batch
 - Core title and canonical filters preserve native pagination and use a single core robots tag. Per-post indexing controls only inherit or restrict; no force-index override of existing restrictions. Protected content, previews and private site settings are respected; attachment/search noindex while output is enabled.
 - Singular published post/page/CPT and homepage/posts-page metadata and Open Graph/Twitter output; no custom archive/term metadata yet. Paginated metadata is conservative; archive/term policies, additional robots directives, sitemap exclusions, structured data and verification are pending SEO-02.
 - The same PHP resolver powers an authenticated, read-only same-origin preview route with edit-post permission. Color guidance is advisory. Media selection uses native WordPress Media Library; public image fallback and no frontend scripts/styles.
-- Packaging workflow now includes includes/ and assets/; manual CI retained. Helper and JS syntax checks prepared; full WordPress browser, migration, privacy, crawler and compatibility tests not run. No deployment or production certification.
+- Packaging workflow now includes includes/ and assets/; manual CI retained. Helper and JS syntax checks prepared, not executed. Repository source/packaging inspection completed. Full WordPress browser, migration, privacy, crawler and compatibility tests not run. No deployment or production certification.
 - Next: SEO-02 — Native Sitemaps, Structured Data and Indexing. Before production, reconcile any remaining SEO-01 integration issues and archive/term coverage, implement remaining approved requirements, and pass all three standards.
