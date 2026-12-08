@@ -2,7 +2,7 @@ name: Release validation
 on:
   workflow_dispatch:
   push:
-    branches: [seo-04-release, seo-05-performance]
+    branches: [seo-04-release, seo-05-performance, seo-06-integrity]
 permissions:
   contents: read
 jobs:
