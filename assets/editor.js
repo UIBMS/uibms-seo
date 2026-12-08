@@ -15,7 +15,10 @@
     const fieldNames = ['title', 'description', 'canonical', 'index', 'follow', 'social_title', 'social_description', 'social_image'];
     const asString = (value) => typeof value === 'string' ? value : (value && typeof value.raw === 'string' ? value.raw : '');
 
-    function Count({ value, description, pending }) {
+    function Count({ value, description, pending, unavailable }) {
+        if (unavailable) {
+            return h('p', { className: 'description', role: 'status' }, t('Automatic character guidance unavailable.'));
+        }
         if (pending) {
             return h('p', { className: 'description', role: 'status' }, t('Updating character guidance…'));
         }
@@ -116,10 +119,10 @@
             config && (config.outputEnabled === false || config.outputEnabled === '0') && h(Notice, { status: 'warning', isDismissible: false },
                 t('Metadata output is paused. Review Settings → SEO before switching from another SEO plugin.')),
             automatic('title', t('SEO title')),
-            !failed && h(Count, { value: valueForCount('title'), pending: countPending('title') }),
+            h(Count, { value: valueForCount('title'), pending: countPending('title'), unavailable: failed && get('title') === '' }),
             descriptionField,
-            !failed && h(Count, { value: valueForCount('description'), description: true, pending: countPending('description') }),
-            failed && h('p', { role: 'status', className: 'description' }, t('Preview and character guidance are temporarily unavailable. Metadata can still be saved.')),
+            h(Count, { value: valueForCount('description'), description: true, pending: countPending('description'), unavailable: failed && get('description') === '' }),
+            failed && h('p', { role: 'status', className: 'description' }, t('Live preview is temporarily unavailable. Custom character counts and metadata saving remain available.')),
             h(PanelBody, { title: t('Search preview'), initialOpen: false },
                 pending && h('p', { role: 'status' }, t('Updating preview…')),
                 !failed && !pending && h('div', null,

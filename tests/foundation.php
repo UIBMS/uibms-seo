@@ -18,6 +18,8 @@ $checks = [
     UIBMS\SEO\plain('<p>Hello</p> &amp; goodbye') === 'Hello & goodbye',
     UIBMS\SEO\absolute_url('https://example.com/post') === 'https://example.com/post',
     UIBMS\SEO\absolute_url('/relative') === '',
+    UIBMS\SEO\absolute_url('example.com/post') === '',
+    UIBMS\SEO\absolute_url('https://example.com/with space') === '',
     UIBMS\SEO\absolute_url('https://example.com/post#fragment') === '',
     UIBMS\SEO\absolute_url('https://user:pass@example.com/') === '',
     UIBMS\SEO\sanitize_value('index', 'index') === '',

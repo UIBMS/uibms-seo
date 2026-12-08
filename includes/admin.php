@@ -142,9 +142,9 @@ function classic_box(\WP_Post $post): void {
     ?>
     <div data-uibms-classic="<?php echo esc_attr((string) $post->ID); ?>">
         <?php classic_text($meta, '_uibms_seo_title', __('SEO title', 'uibms-seo'), $resolved['automatic_title']); ?>
-        <p data-uibms-count="title" aria-live="polite"></p>
+        <?php classic_count('title', $resolved['title']); ?>
         <?php classic_text($meta, '_uibms_seo_description', __('Meta description', 'uibms-seo'), $resolved['automatic_description'], true); ?>
-        <p data-uibms-count="description" aria-live="polite"></p>
+        <?php classic_count('description', $resolved['description']); ?>
         <details><summary><?php esc_html_e('Search preview', 'uibms-seo'); ?></summary>
             <p data-uibms-preview-url><?php echo esc_html($resolved['canonical'] ?: get_permalink($post)); ?></p>
             <p><strong data-uibms-preview-title><?php echo esc_html($resolved['title']); ?></strong></p>
@@ -173,6 +173,28 @@ function classic_box(\WP_Post $post): void {
         <p data-uibms-preview-status class="description" role="status"></p>
     </div>
     <?php
+}
+
+function classic_count(string $field, string $value): void {
+    $count = preg_match_all('/./us', $value);
+    $count = $count === false ? strlen($value) : $count;
+    $description = $field === 'description';
+    $min = $description ? 70 : 30;
+    $max = $description ? 160 : 60;
+    $color = '#50575e';
+    $message = __('Short, but may be sufficient', 'uibms-seo');
+    if ($count === 0) {
+        $message = $description ? __('No description', 'uibms-seo') : __('Missing resolved title', 'uibms-seo');
+        $color = $description ? '#50575e' : '#b32d2e';
+    } elseif ($count > $max) {
+        $color = '#8a4b08';
+        $message = __('May be truncated', 'uibms-seo');
+    } elseif ($count >= $min) {
+        $color = '#006b36';
+        $message = __('Suggested length', 'uibms-seo');
+    }
+    printf('<p data-uibms-count="%s" aria-live="polite" style="color:%s">%s</p>', esc_attr($field), esc_attr($color),
+        esc_html(sprintf(__('%1$d / %2$d suggested — %3$s', 'uibms-seo'), $count, $max, $message)));
 }
 
 function classic_text(array $meta, string $key, string $label, string $placeholder, bool $textarea = false): void {

@@ -46,7 +46,12 @@ function absolute_url($value): string {
     if (!is_string($value) || trim($value) === '') {
         return '';
     }
-    $url = esc_url_raw(trim($value), ['http', 'https']);
+    // esc_url_raw may prepend a scheme; require an explicitly absolute URL first.
+    $value = trim($value);
+    if (!preg_match('~^https?://~i', $value) || preg_match('/[\x00-\x20\x7f\\\\]/', $value)) {
+        return '';
+    }
+    $url = esc_url_raw($value, ['http', 'https']);
     $parts = wp_parse_url($url);
     if (!is_array($parts) || empty($parts['host']) || !in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
         || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])) {
@@ -427,6 +432,9 @@ function register_preview_route(): void {
 
 function preview(\WP_REST_Request $request) {
     $post = get_post((int) $request['id']);
+    if (!$post instanceof \WP_Post || !eligible_type($post->post_type) || !current_user_can('edit_post', $post->ID)) {
+        return new \WP_Error('uibms_seo_preview_unavailable', __('Preview unavailable.', 'uibms-seo'), ['status' => 403]);
+    }
     $body = $request->get_json_params();
     $body = is_array($body) ? $body : [];
     $draft = [];
