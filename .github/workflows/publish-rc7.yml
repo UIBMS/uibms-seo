@@ -1,0 +1,62 @@
+name: Publish validated settings prerelease
+on:
+  push:
+    branches:
+      - publish/v0.1.0-rc.7
+    paths:
+      - .github/workflows/publish-rc7.yml
+      - docs/RELEASE-rc7.md
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-rc7
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v0.1.0-rc.7
+      VALIDATED_HEAD: ac8d2e67e5aac6de83c111664d52c79380df08b6
+      TARGET: 69045cddaf9b6823c3c9ca00b6bb142d7f12eb2f
+      RUN_ID: '48131313554'
+      ARTIFACT_ID: '16198269706'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 69045cddaf9b6823c3c9ca00b6bb142d7f12eb2f
+          path: validated-source
+          persist-credentials: false
+      - name: Verify completed CI and recover original tested package
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e --arg head "$VALIDATED_HEAD" '.status == "completed" and .conclusion == "success" and .head_sha == $head'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" | jq -e --argjson run "$RUN_ID" '.name == "uibms-seo-rc7-ui-candidate" and .expired == false and .workflow_run.id == $run'
+          mkdir package
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name uibms-seo-rc7-ui-candidate --dir package
+          cd package
+          sha256sum -c uibms-seo.zip.sha256
+          unzip -t uibms-seo.zip
+          unzip -q uibms-seo.zip -d extracted
+          test -f extracted/uibms-seo/uibms-seo.php
+          grep -F 'Version: 0.1.0-rc.7' extracted/uibms-seo/uibms-seo.php
+          diff -r extracted/uibms-seo/includes ../validated-source/includes
+          diff -r extracted/uibms-seo/assets ../validated-source/assets
+          cmp extracted/uibms-seo/uibms-seo.php ../validated-source/uibms-seo.php
+          test "$(find extracted/uibms-seo -type f | wc -l)" -eq 20
+          mv uibms-seo.zip "uibms-seo-$TAG.zip"
+          sha256sum "uibms-seo-$TAG.zip" > "uibms-seo-$TAG.zip.sha256"
+      - name: Publish only the validated prerelease and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$TARGET" --title "UIBMS SEO $TAG" --notes-file docs/RELEASE-rc7.md --prerelease --draft "package/uibms-seo-$TAG.zip" "package/uibms-seo-$TAG.zip.sha256"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets | jq -e --arg zip "uibms-seo-$TAG.zip" '.isDraft and .isPrerelease and ([.assets[] | select(.name == $zip or .name == ($zip + ".sha256"))] | length == 2) and all(.assets[]; .size > 0)'
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease,assets
