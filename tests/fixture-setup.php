@@ -223,6 +223,14 @@ update_option(UIBMS\SEO\SETTINGS_KEY, $options);
 $author = get_current_user_id();
 $front = seo_fixture_post('fixture-front', ['post_type' => 'page']);
 $blog = seo_fixture_post('fixture-blog', ['post_type' => 'page']);
+$about = seo_fixture_post('fixture-about-business', ['post_type' => 'page']);
+$contact = seo_fixture_post('fixture-contact-business', ['post_type' => 'page']);
+$other_business = seo_fixture_post('fixture-other-business', ['post_type' => 'page', 'post_content' => '<p>Independent public venue at 9 Other Street.</p>']);
+update_post_meta($about, '_uibms_seo_schema_type', 'AboutPage');
+update_post_meta($contact, '_uibms_seo_schema_type', 'ContactPage');
+update_post_meta($other_business, '_uibms_seo_schema_type', 'LocalBusiness');
+update_post_meta($other_business, '_uibms_seo_schema_name', 'Independent public venue');
+update_post_meta($other_business, '_uibms_seo_schema_address', '9 Other Street');
 update_option('show_on_front', 'page');
 update_option('page_on_front', $front);
 update_option('page_for_posts', $blog);
@@ -239,6 +247,9 @@ $fixture = [
     'redirect' => get_permalink($redirect), 'canonical' => get_permalink($canonical),
     'cpt' => get_permalink($cpt), 'internal' => get_permalink($internal), 'term' => $term_url,
     'front' => home_url('/'), 'blog' => get_permalink($blog), 'migration' => get_permalink($migration),
+    'front_id' => $front, 'about_id' => $about, 'contact_id' => $contact,
+    'about' => get_permalink($about), 'contact' => get_permalink($contact), 'other_business' => get_permalink($other_business),
+    'site_name' => get_bloginfo('name', 'raw'), 'logo_id' => $large_id, 'business_photo_id' => (int) $attachment,
     'sitemap' => home_url('/wp-sitemap.xml'), 'base' => home_url('/'),
     'restricted' => get_permalink($restricted), 'header_restricted' => get_permalink($header_restricted),
     'inherited_robots' => get_permalink($inherited_robots), 'fr' => get_permalink($fr), 'en' => get_permalink($en),

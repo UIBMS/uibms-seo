@@ -2,7 +2,7 @@
 /**
  * Plugin Name: UIBMS SEO
  * Description: Lightweight, standards-first search engine optimization.
- * Version: 0.1.0-rc.4
+ * Version: 0.1.0-rc.5
  * Requires at least: 6.4
  * Requires PHP: 8.1
  * Author: UIBMS
@@ -12,7 +12,7 @@ namespace UIBMS\SEO;
 
 defined('ABSPATH') || exit;
 
-const VERSION = '0.1.0-rc.4';
+const VERSION = '0.1.0-rc.5';
 const FILE = __FILE__;
 const INDEXNOW_HOOK = 'uibms_seo_indexnow_dispatch';
 const INDEXNOW_STATE = 'uibms_seo_indexnow_state';

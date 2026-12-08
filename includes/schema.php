@@ -139,7 +139,7 @@ function schema_ui_config(): array {
     return ['types' => schema_registry(), 'properties' => schema_properties(), 'defaults' => (array) settings()['schema_defaults']];
 }
 
-function schema_site_nodes(): array {
+function schema_site_nodes(bool $business_details = false): array {
     $base = home_url('/');
     if (!absolute_url($base)) {
         return [];
@@ -153,7 +153,13 @@ function schema_site_nodes(): array {
     $type = $options['identity_type'];
     $nodes = [];
     // Do not guess whether a website represents a person or organization.
-    if (in_array($type, ['Person', 'Organization'], true)) {
+    if (in_array($type, ['LocalBusiness', 'ServiceAreaBusiness'], true)) {
+        require_once __DIR__ . '/business.php';
+        $nodes = business_identity_nodes($type, $options, $base, $name, $business_details);
+        if ($nodes) {
+            $site['publisher'] = ['@id' => $nodes[0]['@id']];
+        }
+    } elseif (in_array($type, ['Person', 'Organization'], true)) {
         $identity_name = plain($options['identity_name']) ?: $name;
         if ($identity_name !== '') {
             $identity = ['@type' => $type, '@id' => $base . '#identity', 'name' => $identity_name, 'url' => $base];
@@ -318,10 +324,6 @@ function schema_article_node(string $type, string $url, \WP_Post $post, array $d
     if ($image) {
         $node['image'] = $image['url'];
     }
-    $identity = settings()['identity_type'];
-    if (in_array($identity, ['Organization', 'Person'], true) && (plain(settings()['identity_name']) !== '' || plain(get_bloginfo('name', 'raw')) !== '')) {
-        $node['publisher'] = ['@id' => home_url('/') . '#identity'];
-    }
     return $node;
 }
 
@@ -370,17 +372,18 @@ function schema_graph(): array {
     if ($actual && $url !== $actual) {
         return [];
     }
-    $nodes = schema_site_nodes();
-    if (!$nodes) {
-        return [];
-    }
     $meta = $post ? read_meta($post->ID, ['_uibms_seo_schema_type' => 'schema_type']) : [];
     $selected = $post ? schema_type_for_post($post, $meta) : (is_archive() || is_home() ? 'CollectionPage' : 'WebPage');
-    if ($selected === 'none') {
-        return $nodes;
-    }
     $registry = schema_registry(false);
     $entry = $registry[$selected] ?? $registry['WebPage'];
+    // Avoid a competing automatic LocalBusiness on an explicitly selected
+    // per-content entity page; its existing author-entered schema stays intact.
+    $business_details = $entry['kind'] === 'page' && (is_front_page()
+        || ($post && is_singular() && in_array($selected, ['AboutPage', 'ContactPage'], true)));
+    $nodes = schema_site_nodes($business_details);
+    if (!$nodes || $selected === 'none') {
+        return $nodes;
+    }
     $page = ['@type' => $entry['kind'] === 'page' ? $selected : 'WebPage',
         '@id' => $url . '#webpage', 'url' => $url,
         'isPartOf' => ['@id' => home_url('/') . '#website']];
@@ -390,6 +393,10 @@ function schema_graph(): array {
     }
     if (!empty($data['description'])) {
         $page['description'] = $data['description'];
+    }
+    if ($business_details && in_array(settings()['identity_type'], ['LocalBusiness', 'ServiceAreaBusiness'], true)
+        && isset($nodes[0]['publisher'])) {
+        $page['about'] = $nodes[0]['publisher'];
     }
     $language = str_replace('_', '-', content_locale());
     if ($language !== '') {
@@ -421,6 +428,9 @@ function schema_graph(): array {
             ? schema_article_node($selected, $url, $post, $data)
             : schema_entity_node($selected, $url, $post, $meta, $data);
         if ($entity) {
+            if ($entry['kind'] === 'article' && isset($nodes[0]['publisher'])) {
+                $entity['publisher'] = $nodes[0]['publisher'];
+            }
             $page['mainEntity'] = ['@id' => $entity['@id']];
             $nodes[] = $entity;
         }
