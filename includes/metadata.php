@@ -455,7 +455,7 @@ function register_frontend(): void {
 }
 
 function frontend_context(): bool {
-    return !is_admin() && !is_feed() && !is_preview() && !is_404() && !is_search()
+    return !ms_is_switched() && !is_admin() && !is_feed() && !is_preview() && !is_404() && !is_search()
         && !is_embed() && (bool) get_option('blog_public');
 }
 
@@ -477,6 +477,9 @@ function current_post(): ?\WP_Post {
 
 function current_metadata(): ?array {
     static $cache = [];
+    // WP object IDs are only unique within a site. Never reuse metadata
+    // across a switched multisite context or a different main query.
+    $site = get_current_blog_id();
     $post = current_post();
     if (!$post) {
         if (is_singular() || is_home()) {
@@ -484,21 +487,23 @@ function current_metadata(): ?array {
         }
         $term = current_term();
         if ($term) {
-            $key = 'term:' . $term->term_id;
+            $key = $site . ':term:' . $term->taxonomy . ':' . $term->term_id;
             if (!isset($cache[$key])) {
                 $cache[$key] = term_metadata($term);
             }
             return $cache[$key];
         }
-        if (!array_key_exists('archive', $cache)) {
-            $cache['archive'] = archive_metadata();
+        $key = $site . ':archive:' . archive_url(false);
+        if (!array_key_exists($key, $cache)) {
+            $cache[$key] = archive_metadata();
         }
-        return $cache['archive'];
+        return $cache[$key];
     }
-    if (!isset($cache[$post->ID])) {
-        $cache[$post->ID] = metadata_for_post($post, null, null, false);
+    $key = $site . ':post:' . $post->ID;
+    if (!isset($cache[$key])) {
+        $cache[$key] = metadata_for_post($post, null, null, false);
     }
-    return $cache[$post->ID];
+    return $cache[$key];
 }
 
 function paginated(): bool {
