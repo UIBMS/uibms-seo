@@ -12,7 +12,8 @@
 - Security: capability checks, nonces, sanitization and context-specific escaping.
 - Use optional IndexNow only for eligible public URLs; distinguish search from training crawler controls. llms.txt is optional and experimental.
 - Secrets are restricted to trusted deployment jobs; never expose or commit them.
-- No live deployment before CI and conflict checks. No change to existing SEO configuration without a verified migration plan.
+- Routine development batches do not require CI runs or successful CI checks before merge. CI is manually triggered at major milestones, starting with the first feature-complete release candidate (target v0.1.0), or earlier if explicitly requested.
+- Retain SEO-001 as a mandatory production release gate. Development builds are not certified releases. Do not change existing live SEO configuration without a verified migration plan and conflict checks; production rollout requires passing release validation.
 
 ## SEO-001 — Crawler Integrity (permanent release gate)
 
