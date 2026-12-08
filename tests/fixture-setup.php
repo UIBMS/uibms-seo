@@ -25,6 +25,8 @@ function seo_fixture_post(string $slug, array $extra = []): int {
     return (int) $id;
 }
 wp_set_current_user((int) get_user_by('login', 'seo_admin')->ID);
+update_option('permalink_structure', '/%postname%/');
+flush_rewrite_rules(false);
 seo_assert(output_enabled(), 'Fresh site metadata output enabled');
 seo_assert(!settings()['indexnow_enabled'] && !settings()['llms_enabled'], 'Optional discovery disabled by default');
 seo_assert(!wp_next_scheduled(UIBMS\SEO\INDEXNOW_HOOK), 'No IndexNow schedule on fresh site');

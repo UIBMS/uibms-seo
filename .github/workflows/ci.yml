@@ -38,16 +38,18 @@ jobs:
       mysql:
         image: mysql:8.0
         env:
-          MYSQL_ROOT_PASSWORD: fixture-db-password
+          MYSQL_ROOT_PASSWORD: fixture-root-password
           MYSQL_DATABASE: wordpress
+          MYSQL_USER: wordpress
+          MYSQL_PASSWORD: fixture-db-password
         ports:
           - 3306:3306
         options: >-
           --health-cmd="mysqladmin ping -h localhost"
           --health-interval=10s --health-timeout=5s --health-retries=10
     env:
-      WP_PATH: ${{ runner.temp }}/wp
-      FIXTURE_FILE: ${{ runner.temp }}/seo-fixture.json
+      WP_PATH: /tmp/uibms-seo-wordpress
+      FIXTURE_FILE: /tmp/uibms-seo-fixture.json
       WP_VERSION: ${{ matrix.wp }}
     steps:
       - uses: actions/checkout@v4
@@ -65,7 +67,7 @@ jobs:
           else
             wp core download --path="$WP_PATH" --version="$WP_VERSION"
           fi
-          wp config create --path="$WP_PATH" --dbname=wordpress --dbuser=root --dbpass=fixture-db-password --dbhost=127.0.0.1:3306 --skip-check
+          wp config create --path="$WP_PATH" --dbname=wordpress --dbuser=wordpress --dbpass=fixture-db-password --dbhost=127.0.0.1:3306 --skip-check
           wp core install --path="$WP_PATH" --url=http://127.0.0.1:8080 --title="Fixture website" --admin_user=seo_admin --admin_password=fixture-only-password-123 --admin_email=fixture@example.invalid --skip-email
           wp theme install twentytwentyfour twentytwentyone --path="$WP_PATH"
           wp config set WP_DEBUG true --raw --path="$WP_PATH"

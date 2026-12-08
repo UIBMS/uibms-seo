@@ -17,7 +17,7 @@ const assert = require('node:assert/strict');
         assert.equal(await page.locator('#adminmenu > li.toplevel_page_uibms-seo').count(), 0);
         await page.locator('[data-uibms-migration] summary').click();
         await page.getByRole('button', { name: 'Scan Rank Math data' }).click();
-        await page.waitForFunction(() => document.querySelector('[data-uibms-migration-status]')?.textContent.includes('Read-only scan complete'), { timeout: 60000 });
+        await page.waitForFunction(() => document.querySelector('[data-uibms-migration-status]')?.textContent.includes('Read-only scan complete'), null, { timeout: 60000 });
         assert.equal(await page.locator('[data-uibms-import]').isDisabled(), true);
         console.log('PASS: native Settings SEO, read-only browser scan and confirmation gate');
         await page.goto(fixture.base + 'wp-admin/post.php?post=' + fixture.post_id + '&action=edit&seo_classic=1');
