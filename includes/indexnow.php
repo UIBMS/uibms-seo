@@ -3,8 +3,6 @@ namespace UIBMS\SEO;
 
 defined('ABSPATH') || exit;
 
-const INDEXNOW_STATE = 'uibms_seo_indexnow_state';
-const INDEXNOW_HOOK = 'uibms_seo_indexnow_dispatch';
 const INDEXNOW_ENDPOINT = 'https://api.indexnow.org/indexnow';
 const INDEXNOW_QUEUE_LIMIT = 250;
 const INDEXNOW_BATCH_LIMIT = 25;
@@ -169,7 +167,7 @@ function indexnow_after_delete(int $id, $post = null): void {
 }
 
 function indexnow_meta_changed($meta_id, int $id, string $key, $value = null): void {
-    if (!indexnow_active() || (!str_starts_with($key, '_uibms_seo_') && $key !== '_thumbnail_id')
+    if ((!str_starts_with($key, '_uibms_seo_') && $key !== '_thumbnail_id') || !indexnow_active()
         || wp_is_post_revision($id) || wp_is_post_autosave($id)) {
         return;
     }
@@ -463,23 +461,15 @@ function indexnow_privacy_changed($old, $new): void {
     }
 }
 
-function register_indexnow_hooks(): void {
-    add_action(INDEXNOW_HOOK, __NAMESPACE__ . '\indexnow_dispatch');
-    add_action('update_option_' . SETTINGS_KEY, __NAMESPACE__ . '\indexnow_settings_changed', 10, 3);
-    add_action('update_option_blog_public', __NAMESPACE__ . '\indexnow_privacy_changed', 10, 2);
-    register_deactivation_hook(FILE, __NAMESPACE__ . '\indexnow_clear_pending');
-    // Register content change handlers only when explicitly enabled.
-    // init runs after all plugins load and the current site is known.
-    add_action('init', static function () {
-        if (!indexnow_active()) {
-            return;
-        }
-        add_action('pre_post_update', __NAMESPACE__ . '\indexnow_capture_before', 10, 1);
-        add_action('wp_after_insert_post', __NAMESPACE__ . '\indexnow_after_post', 99, 4);
-        add_action('before_delete_post', __NAMESPACE__ . '\indexnow_before_delete', 10, 2);
-        add_action('deleted_post', __NAMESPACE__ . '\indexnow_after_delete', 10, 2);
-        foreach (['added_post_meta', 'updated_post_meta', 'deleted_post_meta'] as $hook) {
-            add_action($hook, __NAMESPACE__ . '\indexnow_meta_changed', 99, 4);
-        }
-    }, 101);
+function register_indexnow_content_hooks(): void {
+    if (!indexnow_active()) {
+        return;
+    }
+    add_action('pre_post_update', __NAMESPACE__ . '\indexnow_capture_before', 10, 1);
+    add_action('wp_after_insert_post', __NAMESPACE__ . '\indexnow_after_post', 99, 4);
+    add_action('before_delete_post', __NAMESPACE__ . '\indexnow_before_delete', 10, 2);
+    add_action('deleted_post', __NAMESPACE__ . '\indexnow_after_delete', 10, 2);
+    foreach (['added_post_meta', 'updated_post_meta', 'deleted_post_meta'] as $hook) {
+        add_action($hook, __NAMESPACE__ . '\indexnow_meta_changed', 99, 4);
+    }
 }

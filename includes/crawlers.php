@@ -43,9 +43,14 @@ function crawler_effective_policies(array $options): array {
  * Unknown extension directives remain untouched. Null means ambiguous input.
  */
 function robots_groups(string $text): ?array {
+    static $previous_text = null, $previous_groups = null;
+    if ($previous_text === $text) {
+        return $previous_groups;
+    }
     if (strlen($text) > 500 * 1024 || strpos($text, "\0") !== false || !preg_match('//u', $text)) {
         return null;
     }
+    $original = $text;
     $text = preg_replace('/^\xEF\xBB\xBF/', '', $text) ?? $text;
     $groups = [];
     $current = null;
@@ -78,6 +83,8 @@ function robots_groups(string $text): ?array {
             }
         }
     }
+    $previous_text = $original;
+    $previous_groups = $groups;
     return $groups;
 }
 
@@ -197,11 +204,11 @@ function native_robots_source(bool $include_plugin = true): ?string {
     } else {
         // Settings preview: inspect the native/third-party source without
         // mistaking our appended groups for independently owned rules.
-        remove_filter('robots_txt', __NAMESPACE__ . '\crawler_robots_output', PHP_INT_MAX);
+        remove_filter('robots_txt', __NAMESPACE__ . '\lazy_robots_output', PHP_INT_MAX);
         try {
             $text = apply_filters('robots_txt', $base, (bool) get_option('blog_public'));
         } finally {
-            add_filter('robots_txt', __NAMESPACE__ . '\crawler_robots_output', PHP_INT_MAX, 2);
+            add_filter('robots_txt', __NAMESPACE__ . '\lazy_robots_output', PHP_INT_MAX, 2);
         }
     }
     return is_string($text) ? $text : null;
@@ -251,5 +258,5 @@ function robots_disallows_url(string $text, string $url, array $agents): bool {
 }
 
 function register_crawler_hooks(): void {
-    add_filter('robots_txt', __NAMESPACE__ . '\crawler_robots_output', PHP_INT_MAX, 2);
+    add_filter('robots_txt', __NAMESPACE__ . '\lazy_robots_output', PHP_INT_MAX, 2);
 }

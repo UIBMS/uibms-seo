@@ -99,8 +99,10 @@ function register_term_editor(): void {
                 'show_in_rest' => false, 'default' => '',
                 'sanitize_callback' => static fn($value) => sanitize_value($kind, $value)]);
         }
-        add_action($taxonomy . '_edit_form_fields', __NAMESPACE__ . '\term_editor', 10, 2);
-        add_action('edited_' . $taxonomy, __NAMESPACE__ . '\save_term_editor', 10, 1);
+        if (is_admin()) {
+            add_action($taxonomy . '_edit_form_fields', __NAMESPACE__ . '\term_editor', 10, 2);
+            add_action('edited_' . $taxonomy, __NAMESPACE__ . '\save_term_editor', 10, 1);
+        }
     }
 }
 

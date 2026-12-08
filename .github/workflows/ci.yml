@@ -2,7 +2,7 @@ name: Release validation
 on:
   workflow_dispatch:
   push:
-    branches: [seo-04-release]
+    branches: [seo-04-release, seo-05-performance]
 permissions:
   contents: read
 jobs:
@@ -87,7 +87,8 @@ jobs:
         run: wp eval-file tests/fixture-indexnow.php --path="$WP_PATH"
       - name: Start local HTTP server
         run: |
-          php -S 127.0.0.1:8080 -t "$WP_PATH" "$GITHUB_WORKSPACE/tests/router.php" > "$RUNNER_TEMP/seo-http.log" 2>&1 &
+          php -d opcache.enable_cli=0 -d opcache.enable=0 -S 127.0.0.1:8080 -t "$WP_PATH" "$GITHUB_WORKSPACE/tests/router.php" > "$RUNNER_TEMP/seo-http.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/seo-http.pid"
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/ >/dev/null && exit 0; sleep 1; done
           exit 1
       - name: Crawler fixtures on block and classic themes
@@ -112,6 +113,26 @@ jobs:
           npm install --no-save --no-package-lock playwright
           npx playwright install --with-deps chromium
           node tests/browser.cjs
+      - name: Retrieve pre-optimization baseline
+        if: matrix.php == '8.3'
+        uses: actions/checkout@v4
+        with:
+          ref: ec7f31814919b548fc293e81d353c4520d80388b
+          path: benchmark-baseline
+      - name: Benchmark identical WordPress fixture with 10,000 posts
+        if: matrix.php == '8.3'
+        env:
+          BENCHMARK_POSTS: '10000'
+        run: |
+          wp eval-file tests/benchmark-seed.php --path="$WP_PATH"
+          python3 tests/benchmark.py
+      - name: Upload benchmark evidence
+        if: matrix.php == '8.3' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uibms-seo-performance
+          path: benchmark-results.json
+          if-no-files-found: ignore
       - name: Check PHP errors
         if: always()
         run: |

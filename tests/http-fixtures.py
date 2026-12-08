@@ -71,6 +71,11 @@ check(doc.canonical() == [fixture["post"]], "Exactly one native canonical: expec
 check(doc.meta("og:title") == ["Fixture social title"], "Social title override")
 check(len(doc.graphs) == 1 and any(x["@type"] == "BlogPosting" for x in doc.graphs[0]["@graph"]), "Valid single JSON-LD article graph")
 check(not any("uibms-seo/assets/" in a.get("src", "") or "uibms-seo/assets/" in a.get("href", "") for t, a in doc.tags), "Zero plugin frontend JS/CSS")
+doc = Document(fetch(fixture["content_image"]))
+check(doc.meta("og:image") == [fixture["image_url"]], "Native content image automatically selected")
+check(any(x.get("image") == fixture["image_url"] for g in doc.graphs for x in g.get("@graph", [])), "Article schema reuses actual content image")
+doc = Document(fetch(fixture["mismatched_image"]))
+check(not doc.meta("og:image"), "Mismatched attachment class does not invent an image")
 doc = Document(fetch(fixture["noindex"]))
 check(any("noindex" in v and "nofollow" in v for v in doc.meta("robots")), "Restrictive robots directives")
 doc = Document(fetch(fixture["excluded"]))
@@ -101,14 +106,17 @@ check(any("seo_portfolio" in u for u in urls) and not any("seo_internal" in u fo
 check(any("seo_genre" in u for u in urls) and not any("users" in u for u in urls), "Taxonomy discovery and author exclusion")
 locations = []
 images = []
+lastmods = []
 for url in urls:
     root = ET.fromstring(fetch(url))
     locations += [e.text for e in root.findall("s:url/s:loc", ns)]
     images += [e.text for e in root.findall("s:url/i:image/i:loc", ns)]
+    lastmods += [e.text for e in root.findall("s:url/s:lastmod", ns)]
 check(fixture["post"] in locations and fixture["cpt"] in locations, "Public post and CPT in valid sitemap XML")
 for name in ["noindex", "excluded", "protected", "private", "draft", "redirect", "canonical", "internal"]:
     check(fixture[name] not in locations, "Sitemap excludes " + name)
 check("https://example.com/image.jpg?a=1&b=2" in images, "Valid image namespace and escaped image URL")
+check(bool(lastmods) and all("T" in v for v in lastmods), "Actual post modification dates in native XML")
 robots = fetch(base + "robots.txt")
 check("User-agent: *" in robots and "Sitemap:" in robots, "Native robots and sitemap discovery")
 check("GPTBot" not in robots and "OAI-SearchBot" not in robots, "Default crawler policy adds no restrictions")

@@ -16,9 +16,13 @@ function sanitize_textarea_field($value) { return trim(strip_tags($value)); }
 ob_start();
 require dirname(__DIR__) . '/uibms-seo.php';
 $output = ob_get_clean();
+$lazy = !function_exists('UIBMS\SEO\migration_plan') && !function_exists('UIBMS\SEO\indexnow_dispatch') && !function_exists('UIBMS\SEO\sanitize_settings');
+UIBMS\SEO\load_discovery_modules();
+require_once dirname(__DIR__) . '/includes/migration.php';
 $checks = [
     'bootstrap output' => $output === '',
-    'version' => UIBMS\SEO\VERSION === '0.1.0-rc.1',
+    'version' => UIBMS\SEO\VERSION === '0.1.0-rc.2',
+    'optional modules absent on bootstrap' => $lazy,
     'template' => UIBMS\SEO\defaults()['title_template'] === '{title} – {site}',
     'plain' => UIBMS\SEO\plain('<p>Hello</p> &amp; goodbye') === 'Hello & goodbye',
     'absolute' => UIBMS\SEO\absolute_url('https://example.com/post') === 'https://example.com/post',

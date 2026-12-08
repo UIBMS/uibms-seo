@@ -6,7 +6,7 @@ defined('ABSPATH') || exit;
 const SETTINGS_KEY = 'uibms_seo_settings';
 
 function defaults(): array {
-    return [
+    static $defaults = [
         'output_enabled' => true,
         'title_template' => '{title} – {site}',
         'description_template' => '{excerpt}',
@@ -28,6 +28,7 @@ function defaults(): array {
         'indexnow_key' => '',
         'llms_enabled' => false,
     ];
+    return $defaults;
 }
 
 function settings(): array {
@@ -35,8 +36,8 @@ function settings(): array {
     return array_replace(defaults(), is_array($stored) ? $stored : []);
 }
 
-function fields(): array {
-    return array_merge([
+function base_fields(): array {
+    static $fields = [
         '_uibms_seo_title' => 'text',
         '_uibms_seo_description' => 'textarea',
         '_uibms_seo_canonical' => 'url',
@@ -46,7 +47,13 @@ function fields(): array {
         '_uibms_seo_social_description' => 'textarea',
         '_uibms_seo_social_image' => 'image',
         '_uibms_seo_sitemap_exclude' => 'exclude',
-    ], schema_fields());
+    ];
+    return $fields;
+}
+
+function fields(): array {
+    static $fields = null;
+    return $fields ??= array_merge(base_fields(), schema_fields());
 }
 
 function eligible_type(string $type): bool {
@@ -105,17 +112,20 @@ function sanitize_value(string $kind, $value) {
 }
 
 function register_metadata(): void {
+    $map = fields();
     foreach (get_post_types(['public' => true], 'names') as $type) {
         if (!eligible_type($type)) {
             continue;
         }
-        foreach (fields() as $key => $kind) {
+        $rest = rest_meta_supported($type);
+        $revisions = post_type_supports($type, 'revisions');
+        foreach ($map as $key => $kind) {
             $is_image = $kind === 'image';
             register_post_meta($type, $key, [
                 'type' => $is_image ? 'integer' : 'string',
                 'single' => true,
                 'default' => $is_image ? 0 : '',
-                'show_in_rest' => rest_meta_supported($type) ? [
+                'show_in_rest' => $rest ? [
                     'schema' => [
                         'type' => $is_image ? 'integer' : 'string',
                         'context' => ['edit'],
@@ -128,15 +138,15 @@ function register_metadata(): void {
                     $post = get_post((int) $id);
                     return $post && eligible_type($post->post_type) && user_can($user_id, 'edit_post', $id);
                 },
-                'revisions_enabled' => post_type_supports($type, 'revisions'),
+                'revisions_enabled' => $revisions,
             ]);
         }
     }
 }
 
-function read_meta(int $id): array {
+function read_meta(int $id, ?array $map = null): array {
     $result = [];
-    foreach (fields() as $key => $kind) {
+    foreach ($map ?? fields() as $key => $kind) {
         $result[$key] = sanitize_value($kind, get_post_meta($id, $key, true));
     }
     return $result;
@@ -147,7 +157,7 @@ function conflicts(): array {
     if (is_multisite()) {
         $active = array_merge($active, array_keys((array) get_site_option('active_sitewide_plugins', [])));
     }
-    $known = [
+    static $known = [
         'seo-by-rank-math/' => 'Rank Math',
         'seo-by-rank-math-pro/' => 'Rank Math PRO',
         'wordpress-seo/' => 'Yoast SEO',
@@ -169,10 +179,9 @@ function conflicts(): array {
         if (!is_string($plugin)) {
             continue;
         }
-        foreach ($known as $prefix => $name) {
-            if (str_starts_with($plugin, $prefix)) {
-                $found[] = $name;
-            }
+        $slash = strpos($plugin, '/');
+        if ($slash !== false && isset($known[substr($plugin, 0, $slash + 1)])) {
+            $found[] = $known[substr($plugin, 0, $slash + 1)];
         }
     }
     foreach (['RANK_MATH_VERSION' => 'Rank Math', 'WPSEO_VERSION' => 'Yoast SEO', 'AIOSEO_VERSION' => 'All in One SEO', 'SEOPRESS_VERSION' => 'SEOPress'] as $constant => $name) {
@@ -220,17 +229,24 @@ function template(string $format, array $tokens): string {
     return plain(strtr($format, $tokens));
 }
 
-function metadata_for_post(\WP_Post $post, ?array $meta = null, ?array $draft = null): array {
-    $meta = $meta ?? read_meta($post->ID);
+function metadata_for_post(\WP_Post $post, ?array $meta = null, ?array $draft = null, bool $include_automatic = true, bool $resolve_images = true): array {
+    $meta = $meta ?? read_meta($post->ID, base_fields());
     $options = settings();
     $title = plain($draft['title'] ?? $post->post_title);
     $site = plain(get_bloginfo('name', 'raw'));
     $tagline = plain(get_bloginfo('description', 'raw'));
-    $excerpt = plain($draft['excerpt'] ?? $post->post_excerpt);
-    if ($excerpt === '') {
-        $content = plain($draft['content'] ?? $post->post_content);
-        // Only generated descriptions are summarized; custom metadata is never truncated.
-        $excerpt = $content === '' ? '' : wp_trim_words($content, 35, '…');
+    $custom_title = plain($meta['_uibms_seo_title'] ?? '');
+    $custom_description = plain($meta['_uibms_seo_description'] ?? '');
+    $need_excerpt = (($include_automatic || $custom_title === '') && str_contains($options['title_template'], '{excerpt}'))
+        || (($include_automatic || $custom_description === '') && str_contains($options['description_template'], '{excerpt}'));
+    $excerpt = '';
+    if ($need_excerpt) {
+        $excerpt = plain($draft['excerpt'] ?? $post->post_excerpt);
+        if ($excerpt === '') {
+            $content = plain($draft['content'] ?? $post->post_content);
+            // Never scan the content for an unused automatic description.
+            $excerpt = $content === '' ? '' : wp_trim_words($content, 35, '…');
+        }
     }
     $tokens = ['{title}' => $title, '{site}' => $site, '{tagline}' => $tagline, '{excerpt}' => $excerpt];
     $automatic_title = template((string) $options['title_template'], $tokens);
@@ -240,18 +256,20 @@ function metadata_for_post(\WP_Post $post, ?array $meta = null, ?array $draft = 
     if ($automatic_title === '') {
         $automatic_title = $title !== '' ? $title : $site;
     }
-    $automatic_description = template((string) $options['description_template'], $tokens);
-    $custom_title = plain($meta['_uibms_seo_title'] ?? '');
-    $custom_description = plain($meta['_uibms_seo_description'] ?? '');
+    $automatic_description = ($include_automatic || $custom_description === '') ? template((string) $options['description_template'], $tokens) : '';
     $resolved_title = $custom_title !== '' ? $custom_title : $automatic_title;
     $resolved_description = $custom_description !== '' ? $custom_description : $automatic_description;
-    $image_id = (int) ($meta['_uibms_seo_social_image'] ?? 0);
-    $featured_id = isset($draft['featured_media']) ? absint($draft['featured_media']) : (int) get_post_thumbnail_id($post);
     $image = null;
-    foreach (array_unique([$image_id, $featured_id, (int) $options['social_image']]) as $candidate) {
-        $image = public_image($candidate);
-        if ($image) {
-            break;
+    $article_image = null;
+    $article_image_resolved = false;
+    if ($resolve_images) {
+        $image_id = (int) ($meta['_uibms_seo_social_image'] ?? 0);
+        $image = public_image($image_id);
+        if (!$image) {
+            $featured_id = isset($draft['featured_media']) ? absint($draft['featured_media']) : (int) get_post_thumbnail_id($post);
+            $article_image = native_post_image($featured_id, $draft['content'] ?? $post->post_content);
+            $article_image_resolved = true;
+            $image = $article_image ?: public_image((int) $options['social_image']);
         }
     }
     return [
@@ -263,9 +281,78 @@ function metadata_for_post(\WP_Post $post, ?array $meta = null, ?array $draft = 
         'social_title' => plain($meta['_uibms_seo_social_title'] ?? '') ?: $resolved_title,
         'social_description' => plain($meta['_uibms_seo_social_description'] ?? '') ?: $resolved_description,
         'image' => $image,
+        'article_image' => $article_image,
+        'article_image_resolved' => $article_image_resolved,
         'noindex' => ($meta['_uibms_seo_index'] ?? '') === 'noindex',
         'nofollow' => ($meta['_uibms_seo_follow'] ?? '') === 'nofollow',
     ];
+}
+
+// Only eligible native Media Library references; never probe a remote URL
+// or search the attachment table by an arbitrary URL during page rendering.
+function native_post_image(int $featured_id, string $content): ?array {
+    $image = public_image($featured_id);
+    if ($image || stripos($content, 'wp-image-') === false || stripos($content, '<img') === false
+        || !class_exists('\WP_HTML_Tag_Processor')) {
+        return $image;
+    }
+    $html = new \WP_HTML_Tag_Processor($content);
+    $seen = [$featured_id => true];
+    while (count($seen) < 9 && $html->next_tag('IMG')) {
+        $classes = $html->get_attribute('class');
+        if (!is_string($classes) || !preg_match('/(?:^|\s)wp-image-(\d+)(?=\s|$)/', $classes, $match)) {
+            continue;
+        }
+        $id = (int) $match[1];
+        if ($id <= 0 || isset($seen[$id])) {
+            continue;
+        }
+        $seen[$id] = true;
+        $candidate = public_image($id);
+        if ($candidate && native_image_matches_src($id, $candidate['url'], $html->get_attribute('src'))) {
+            return $candidate;
+        }
+    }
+    return null;
+}
+
+// An unrelated wp-image-ID class alone is not evidence that the image is
+// actually present. Recognize the original URL and documented native sizes.
+function native_image_matches_src(int $id, string $url, $src): bool {
+    if (!is_string($src) || $src === '') {
+        return false;
+    }
+    if ($src === $url) {
+        return true;
+    }
+    $full = wp_parse_url($url);
+    if (str_starts_with($src, '/') && !str_starts_with($src, '//')) {
+        $origin = wp_parse_url(home_url('/'));
+        if (empty($origin['scheme']) || empty($origin['host'])) {
+            return false;
+        }
+        $src = $origin['scheme'] . '://' . $origin['host'] . (isset($origin['port']) ? ':' . $origin['port'] : '') . $src;
+    }
+    $visible = wp_parse_url(absolute_url($src));
+    if (!is_array($full) || !is_array($visible)
+        || ($full['scheme'] ?? '') !== ($visible['scheme'] ?? '')
+        || strtolower($full['host'] ?? '') !== strtolower($visible['host'] ?? '')
+        || ($full['port'] ?? null) !== ($visible['port'] ?? null)
+        || empty($full['path']) || empty($visible['path'])
+        || dirname($full['path']) !== dirname($visible['path'])) {
+        return false;
+    }
+    $name = basename($visible['path']);
+    if ($name === basename($full['path'])) {
+        return true;
+    }
+    $meta = wp_get_attachment_metadata($id);
+    foreach ((array) ($meta['sizes'] ?? []) as $size) {
+        if (is_array($size) && ($size['file'] ?? '') === $name) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function public_image(int $id): ?array {
@@ -288,7 +375,7 @@ function public_image(int $id): ?array {
 }
 
 function register_frontend(): void {
-    if (!output_enabled()) {
+    if (is_admin() || !output_enabled()) {
         return;
     }
     add_filter('document_title_parts', __NAMESPACE__ . '\title_parts', 20);
@@ -338,7 +425,7 @@ function current_metadata(): ?array {
         return archive_metadata();
     }
     if (!isset($cache[$post->ID])) {
-        $cache[$post->ID] = metadata_for_post($post);
+        $cache[$post->ID] = metadata_for_post($post, null, null, false);
     }
     return $cache[$post->ID];
 }
@@ -486,14 +573,14 @@ function preview(\WP_REST_Request $request) {
     if (isset($body['featured_media']) && is_scalar($body['featured_media'])) {
         $draft['featured_media'] = absint($body['featured_media']);
     }
-    $meta = read_meta($post->ID);
+    $meta = read_meta($post->ID, base_fields());
     $incoming = isset($body['meta']) && is_array($body['meta']) ? $body['meta'] : [];
-    foreach (fields() as $key => $kind) {
+    foreach (base_fields() as $key => $kind) {
         if (array_key_exists($key, $incoming)) {
             $meta[$key] = sanitize_value($kind, $incoming[$key]);
         }
     }
-    $result = metadata_for_post($post, $meta, $draft);
+    $result = metadata_for_post($post, $meta, $draft, true, ($body['text_only'] ?? false) !== true);
     $result['url'] = $result['canonical'] ?: (string) get_permalink($post);
     $result['protected'] = $post->post_password !== '' || $post->post_status === 'private' || !get_option('blog_public');
     $response = rest_ensure_response($result);

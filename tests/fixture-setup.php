@@ -42,6 +42,16 @@ update_post_meta($post, '_uibms_seo_title', 'Fixture custom title');
 update_post_meta($post, '_uibms_seo_description', 'Fixture custom description.');
 update_post_meta($post, '_uibms_seo_social_title', 'Fixture social title');
 
+$image_post = seo_fixture_post('fixture-content-image', ['post_content' => '<p>Image fixture.</p>']);
+$png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG1sAAAAASUVORK5CYII=');
+$upload = wp_upload_bits('fixture-native-image.png', null, $png);
+seo_assert(empty($upload['error']), 'Created local Media Library image fixture');
+$attachment = wp_insert_attachment(['post_title' => 'Native image fixture', 'post_mime_type' => 'image/png', 'post_status' => 'inherit'], $upload['file'], $image_post, true);
+seo_assert(!is_wp_error($attachment), 'Native image attachment registered');
+wp_update_attachment_metadata($attachment, ['width' => 1, 'height' => 1, 'file' => _wp_relative_upload_path($upload['file']), 'sizes' => []]);
+$attachment_url = wp_get_attachment_url($attachment);
+wp_update_post(['ID' => $image_post, 'post_content' => '<p>Image fixture.</p><img class="wp-image-' . $attachment . '" src="' . esc_url($attachment_url) . '" alt="Actual content image">']);
+$bad_image_post = seo_fixture_post('fixture-mismatched-image', ['post_content' => '<img class="wp-image-' . $attachment . '" src="https://example.com/unrelated.png">']);
 $noindex = seo_fixture_post('fixture-noindex');
 update_post_meta($noindex, '_uibms_seo_index', 'noindex');
 update_post_meta($noindex, '_uibms_seo_follow', 'nofollow');
@@ -103,7 +113,26 @@ for ($i = 0; $i < 20 && $repeat['phase'] === 'importing'; $i++) {
 }
 seo_assert($repeat['phase'] === 'imported' && empty($repeat['counts']['imported']), 'Repeated import idempotent');
 
+// Verify query-level anti-lookup and cache invalidation independently of XML.
 $options['output_enabled'] = true;
+update_option(UIBMS\SEO\SETTINGS_KEY, $options);
+$args = UIBMS\SEO\sitemap_post_args(['post_type' => 'post', 'post_status' => 'publish', 'fields' => 'ids', 'posts_per_page' => -1], 'post');
+$q = new WP_Query($args);
+seo_assert(in_array($post, $q->posts, true) && !in_array($noindex, $q->posts, true), 'Scoped anti-lookup filters sitemap query');
+seo_assert(str_contains($q->request, 'NOT EXISTS') && !str_contains($q->request, 'JOIN ' . $GLOBALS['wpdb']->postmeta), 'Sitemap exclusion avoids metadata JOIN');
+update_post_meta($post, '_uibms_seo_sitemap_exclude', '1');
+$q2 = new WP_Query($args);
+seo_assert(!in_array($post, $q2->posts, true), 'Direct metadata exclusion invalidates sitemap query cache');
+delete_post_meta($post, '_uibms_seo_sitemap_exclude');
+$q3 = new WP_Query($args);
+seo_assert(in_array($post, $q3->posts, true), 'Removing exclusion restores membership immediately');
+$term_args = UIBMS\SEO\sitemap_term_args(['taxonomy' => 'seo_genre', 'hide_empty' => false, 'fields' => 'ids'], 'seo_genre');
+seo_assert(in_array($tid, get_terms($term_args), true), 'Scoped term query includes public taxonomy');
+update_term_meta($tid, '_uibms_seo_index', 'noindex');
+seo_assert(!in_array($tid, get_terms($term_args), true), 'Direct term noindex invalidates sitemap query cache');
+delete_term_meta($tid, '_uibms_seo_index');
+seo_assert(in_array($tid, get_terms($term_args), true), 'Term membership restored immediately');
+
 $options['identity_type'] = 'Organization';
 $options['identity_name'] = 'Fixture organization';
 $options['verification'] = ['google' => 'fixture-token'];
@@ -120,7 +149,8 @@ flush_rewrite_rules(false);
 $term_url = get_term_link($tid);
 seo_assert(!is_wp_error($term_url), 'Taxonomy permalink available');
 $fixture = [
-    'post' => get_permalink($post), 'post_id' => $post, 'noindex' => get_permalink($noindex),
+    'post' => get_permalink($post), 'post_id' => $post,
+    'content_image' => get_permalink($image_post), 'mismatched_image' => get_permalink($bad_image_post), 'image_url' => $attachment_url, 'noindex' => get_permalink($noindex),
     'excluded' => get_permalink($excluded), 'protected' => get_permalink($protected),
     'private' => get_permalink($private), 'draft' => get_permalink($draft),
     'redirect' => get_permalink($redirect), 'canonical' => get_permalink($canonical),
