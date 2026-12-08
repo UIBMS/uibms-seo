@@ -2,7 +2,7 @@
 /**
  * Plugin Name: UIBMS SEO
  * Description: Lightweight, standards-first search engine optimization.
- * Version: 0.0.2
+ * Version: 0.0.3
  * Requires at least: 6.4
  * Requires PHP: 8.1
  * Author: UIBMS
@@ -12,11 +12,18 @@ namespace UIBMS\SEO;
 
 defined('ABSPATH') || exit;
 
-const VERSION = '0.0.2';
+const VERSION = '0.0.3';
 const FILE = __FILE__;
 
 require_once __DIR__ . '/includes/metadata.php';
 require_once __DIR__ . '/includes/admin.php';
+require_once __DIR__ . '/includes/sitemaps.php';
+require_once __DIR__ . '/includes/schema.php';
+require_once __DIR__ . '/includes/archives.php';
+require_once __DIR__ . '/includes/settings-seo02.php';
+
+register_sitemap_hooks();
+add_action('init', __NAMESPACE__ . '\register_term_editor', 99);
 
 add_action('init', __NAMESPACE__ . '\register_metadata', 99);
 add_action('init', __NAMESPACE__ . '\register_frontend', 100);

@@ -7,13 +7,45 @@
     const h = wp.element.createElement;
     const { useEffect, useState } = wp.element;
     const { useSelect, useDispatch } = wp.data;
-    const { TextControl, TextareaControl, SelectControl, PanelBody, Button, Notice } = wp.components;
+    const { TextControl, TextareaControl, SelectControl, ComboboxControl, CheckboxControl, PanelBody, Button, Notice } = wp.components;
     const { MediaUpload, MediaUploadCheck } = wp.blockEditor;
     const { __, sprintf } = wp.i18n;
     const t = (text) => __(text, 'uibms-seo');
     const key = (name) => '_uibms_seo_' + name;
     const fieldNames = ['title', 'description', 'canonical', 'index', 'follow', 'social_title', 'social_description', 'social_image'];
     const asString = (value) => typeof value === 'string' ? value : (value && typeof value.raw === 'string' ? value.raw : '');
+
+    function SchemaControls({ get, change, postType }) {
+        const registry = config && config.schema && config.schema.types || {};
+        const properties = config && config.schema && config.schema.properties || {};
+        const defaults = config && config.schema && config.schema.defaults || {};
+        const inherited = defaults[postType] || (postType === 'post' ? 'BlogPosting' : 'WebPage');
+        const selected = get('schema_type') || 'auto';
+        const effective = selected === 'auto' ? inherited : selected;
+        const entry = registry[effective];
+        const [filter, setFilter] = useState('');
+        const label = (name) => name.replace(/([a-z])([A-Z])/g, '$1 $2');
+        const choices = [
+            { value: 'auto', label: t('Automatic') + ' (' + label(inherited) + ')' },
+            { value: 'none', label: t('None') },
+            ...Object.entries(registry).map(([name, info]) => ({ value: name, label: info.group + ' — ' + label(name) }))
+        ];
+        const onChange = (value) => change('schema_type', value && value !== 'auto' ? value : '');
+        const filtered = choices.filter((item) => item.value === selected || item.value === 'auto' || item.value === 'none' || item.label.toLowerCase().includes(filter.toLowerCase()));
+        return h(PanelBody, { title: t('Structured data'), initialOpen: false },
+            ComboboxControl ? h(ComboboxControl, { label: t('Content type'), value: selected, options: filtered, onFilterValueChange: setFilter, onChange })
+                : h(SelectControl, { label: t('Content type'), value: selected, options: choices, onChange }),
+            h('p', { className: 'description' }, t('Choose only a type that accurately describes the visible content. Rich results are not guaranteed.')),
+            entry && entry.fields.map((field) => h(TextControl, {
+                key: field, label: properties[field].label, value: get('schema_' + field),
+                placeholder: field === 'name' ? t('Inherit page title') : '',
+                onChange: (value) => change('schema_' + field, value)
+            })),
+            (['LocalBusiness', 'Restaurant', 'Hotel', 'Store'].includes(effective)) && h('p', { className: 'description' }, t('An actual public address is needed to emit the business entity.')),
+            (['Event', 'MusicEvent'].includes(effective)) && h('p', { className: 'description' }, t('Provide an actual start date, venue and address. Invalid or incomplete events are not emitted.')),
+            effective === 'Product' && h('p', { className: 'description' }, t('WooCommerce owns its own product entities. This basic type does not generate offers or ratings.'))
+        );
+    }
 
     function Count({ value, description, pending, unavailable }) {
         if (unavailable) {
@@ -147,6 +179,7 @@
                     h(Button, { variant: 'link', onClick: () => change('social_image', 0) }, t('Reset to automatic'))),
                 h('p', { className: 'description' }, t('Automatic: featured image, then global fallback. Suggested dimensions: 1200 × 630 pixels.'))
             ),
+            h(SchemaControls, { get, change, postType: draft.type }),
             h(PanelBody, { title: t('Advanced'), initialOpen: false },
                 h(TextControl, {
                     label: t('Canonical URL'),
@@ -167,7 +200,8 @@
                     options: [{ label: t('Inherit'), value: '' }, { label: t('Do not follow'), value: 'nofollow' }],
                     onChange: (value) => change('follow', value)
                 }),
-                h('p', { className: 'description' }, t('Inherited privacy and indexing restrictions cannot be overridden here.'))
+                h(CheckboxControl, { label: t('Exclude from sitemap'), checked: get('sitemap_exclude') === '1', onChange: (checked) => change('sitemap_exclude', checked ? '1' : '') }),
+                h('p', { className: 'description' }, t('Sitemap exclusion is separate from indexing. Inherited privacy and indexing restrictions cannot be overridden here.'))
             )
         );
     }
