@@ -1,7 +1,7 @@
 # Handover
 
 ## Current state
-SEO-00 foundation v0.0.1 merged into main (PR #1). Bootstrap only; no frontend SEO output changes. All twelve foundational decisions are now owner-approved (2026-12-08). No SEO-01 implementation or demo deployment yet. Proposed minimums remain WordPress 6.4 and PHP 8.1; modern supported versions prioritized.
+SEO-00 foundation v0.0.1 merged into main (PR #1). Bootstrap only; no frontend SEO output changes. All twelve foundational decisions are now owner-approved (2026-12-08). SEO-01 development implementation v0.0.2 is prepared; no full CI or demo deployment yet. Proposed minimums remain WordPress 6.4 and PHP 8.1; modern supported versions prioritized.
 
 ## Authoritative documents
 - [DECISIONS.md](DECISIONS.md): all 12 approved foundational decisions, including native UI, automatic metadata, advisory character guidance, social sharing, expandable schema registry, native sitemaps and custom post type discovery, crawler controls and essential migration.
@@ -19,5 +19,13 @@ https://btcy.eu — GitHub secrets reported by owner: WP_USER_EMAIL, WP_USER_NAM
 ## Validation policy
 Manual CI at major milestones and stable releases, not routine development batches or documentation changes. Initial proposed milestone: v0.1.0 feature-complete release candidate. Current workflow validates only the bootstrap and packages it; expand test coverage and packaging as implementation progresses. Full SEO-001/002/003 acceptance remains pending; do not certify or deploy a production replacement without evidence.
 
-## Next action
-SEO-01 — Essential Metadata and Native Editor Interface. Follow all approved decisions and record any remaining implementation choices, scope, commit/PR, package, validation and deployment evidence. The planning milestone is complete; functional development has not yet started beyond SEO-00.
+## SEO-01 implementation record (v0.0.2)
+- Native Settings → SEO (General/output, Metadata templates, Social sharing), document settings panel, Classic Editor/meta box fallback, native post metadata and options. No top-level menu. No build tool or dependency beyond WordPress; admin-only scripts.
+- Template syntax: {title}, {site}, {tagline}, {excerpt}; title defaults to title – site (avoid identical names), description to excerpt, otherwise a plain-text summary of up to 35 words from stored content; no shortcode execution or forced truncation of custom metadata.
+- Gutenberg requires REST metadata and custom-fields support. Compatible public CPTs receive the native panel; other eligible types receive a conventional metabox without changing their registered supports.
+- Single owner: known competing SEO plugins suppress output; persistent pause on activation/admin detection, explicit enable after removal. Unknown theme/plugin output requires actual integration validation; filter hooks allow extra conflict detection/opt-out.
+- Core title and canonical filters preserve native pagination and use a single core robots tag. Per-post indexing controls only inherit or restrict; no force-index override of existing restrictions. Protected content, previews and private site settings are respected; attachment/search noindex while output is enabled.
+- Singular published post/page/CPT and homepage/posts-page metadata and Open Graph/Twitter output; no custom archive/term metadata yet. Paginated metadata is conservative; archive/term policies, additional robots directives, sitemap exclusions, structured data and verification are pending SEO-02.
+- The same PHP resolver powers an authenticated, read-only same-origin preview route with edit-post permission. Color guidance is advisory. Media selection uses native WordPress Media Library; public image fallback and no frontend scripts/styles.
+- Packaging workflow now includes includes/ and assets/; manual CI retained. Helper and JS syntax checks prepared; full WordPress browser, migration, privacy, crawler and compatibility tests not run. No deployment or production certification.
+- Next: SEO-02 — Native Sitemaps, Structured Data and Indexing. Before production, reconcile any remaining SEO-01 integration issues and archive/term coverage, implement remaining approved requirements, and pass all three standards.

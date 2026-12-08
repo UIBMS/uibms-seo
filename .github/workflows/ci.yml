@@ -17,6 +17,7 @@ jobs:
           coverage: none
       - run: find . -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: php tests/foundation.php
+      - run: node --check assets/editor.js && node --check assets/admin.js
   package:
     needs: lint
     runs-on: ubuntu-latest
@@ -25,6 +26,7 @@ jobs:
       - run: |
           mkdir -p build/uibms-seo
           cp uibms-seo.php build/uibms-seo/
+          cp -R includes assets build/uibms-seo/
           cd build
           zip -r uibms-seo.zip uibms-seo
           unzip -t uibms-seo.zip

@@ -1,0 +1,462 @@
+<?php
+namespace UIBMS\SEO;
+
+defined('ABSPATH') || exit;
+
+const SETTINGS_KEY = 'uibms_seo_settings';
+
+function defaults(): array {
+    return [
+        'output_enabled' => true,
+        'title_template' => '{title} – {site}',
+        'description_template' => '{excerpt}',
+        'social_image' => 0,
+    ];
+}
+
+function settings(): array {
+    $stored = get_option(SETTINGS_KEY, []);
+    return array_replace(defaults(), is_array($stored) ? $stored : []);
+}
+
+function fields(): array {
+    return [
+        '_uibms_seo_title' => 'text',
+        '_uibms_seo_description' => 'textarea',
+        '_uibms_seo_canonical' => 'url',
+        '_uibms_seo_index' => 'index',
+        '_uibms_seo_follow' => 'follow',
+        '_uibms_seo_social_title' => 'text',
+        '_uibms_seo_social_description' => 'textarea',
+        '_uibms_seo_social_image' => 'image',
+    ];
+}
+
+function eligible_type(string $type): bool {
+    $object = get_post_type_object($type);
+    return $object && $type !== 'attachment' && $object->public && is_post_type_viewable($object);
+}
+
+function rest_meta_supported(string $type): bool {
+    $object = get_post_type_object($type);
+    return eligible_type($type) && $object->show_in_rest && post_type_supports($type, 'custom-fields');
+}
+
+function absolute_url($value): string {
+    if (!is_string($value) || trim($value) === '') {
+        return '';
+    }
+    // esc_url_raw may prepend a scheme; require an explicitly absolute URL first.
+    $value = trim($value);
+    if (!preg_match('~^https?://~i', $value) || preg_match('/[\x00-\x20\x7f\\\\]/', $value)) {
+        return '';
+    }
+    $url = esc_url_raw($value, ['http', 'https']);
+    $parts = wp_parse_url($url);
+    if (!is_array($parts) || empty($parts['host']) || !in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
+        || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])) {
+        return '';
+    }
+    return $url;
+}
+
+function sanitize_value(string $kind, $value) {
+    if ($kind === 'image') {
+        return is_scalar($value) && (int) $value > 0 ? absint($value) : 0;
+    }
+    if (!is_string($value)) {
+        return '';
+    }
+    switch ($kind) {
+        case 'url':
+            return absolute_url($value);
+        case 'index':
+            return $value === 'noindex' ? 'noindex' : '';
+        case 'follow':
+            return $value === 'nofollow' ? 'nofollow' : '';
+        case 'textarea':
+            return sanitize_textarea_field($value);
+        default:
+            return sanitize_text_field($value);
+    }
+}
+
+function register_metadata(): void {
+    foreach (get_post_types(['public' => true], 'names') as $type) {
+        if (!eligible_type($type)) {
+            continue;
+        }
+        foreach (fields() as $key => $kind) {
+            $is_image = $kind === 'image';
+            register_post_meta($type, $key, [
+                'type' => $is_image ? 'integer' : 'string',
+                'single' => true,
+                'default' => $is_image ? 0 : '',
+                'show_in_rest' => rest_meta_supported($type) ? [
+                    'schema' => [
+                        'type' => $is_image ? 'integer' : 'string',
+                        'context' => ['edit'],
+                    ],
+                ] : false,
+                'sanitize_callback' => static function ($value) use ($kind) {
+                    return sanitize_value($kind, $value);
+                },
+                'auth_callback' => static function ($allowed, $key, $id, $user_id) {
+                    $post = get_post((int) $id);
+                    return $post && eligible_type($post->post_type) && user_can($user_id, 'edit_post', $id);
+                },
+                'revisions_enabled' => post_type_supports($type, 'revisions'),
+            ]);
+        }
+    }
+}
+
+function read_meta(int $id): array {
+    $result = [];
+    foreach (fields() as $key => $kind) {
+        $result[$key] = sanitize_value($kind, get_post_meta($id, $key, true));
+    }
+    return $result;
+}
+
+function conflicts(): array {
+    $active = (array) get_option('active_plugins', []);
+    if (is_multisite()) {
+        $active = array_merge($active, array_keys((array) get_site_option('active_sitewide_plugins', [])));
+    }
+    $known = [
+        'seo-by-rank-math/' => 'Rank Math',
+        'seo-by-rank-math-pro/' => 'Rank Math PRO',
+        'wordpress-seo/' => 'Yoast SEO',
+        'wordpress-seo-premium/' => 'Yoast SEO Premium',
+        'all-in-one-seo-pack/' => 'All in One SEO',
+        'all-in-one-seo-pack-pro/' => 'All in One SEO Pro',
+        'wp-seopress/' => 'SEOPress',
+        'wp-seopress-pro/' => 'SEOPress PRO',
+        'autodescription/' => 'The SEO Framework',
+        'slim-seo/' => 'Slim SEO',
+        'smartcrawl-seo/' => 'SmartCrawl',
+        'wpmu-dev-seo/' => 'SmartCrawl',
+        'squirrly-seo/' => 'Squirrly SEO',
+        'premium-seo-pack/' => 'Premium SEO Pack',
+        'seo-ultimate/' => 'SEO Ultimate',
+    ];
+    $found = [];
+    foreach ($active as $plugin) {
+        if (!is_string($plugin)) {
+            continue;
+        }
+        foreach ($known as $prefix => $name) {
+            if (str_starts_with($plugin, $prefix)) {
+                $found[] = $name;
+            }
+        }
+    }
+    foreach (['RANK_MATH_VERSION' => 'Rank Math', 'WPSEO_VERSION' => 'Yoast SEO', 'AIOSEO_VERSION' => 'All in One SEO', 'SEOPRESS_VERSION' => 'SEOPress'] as $constant => $name) {
+        if (defined($constant)) {
+            $found[] = $name;
+        }
+    }
+    $found = apply_filters('uibms_seo_conflicts', array_values(array_unique($found)));
+    return is_array($found) ? array_values(array_filter($found, 'is_string')) : [];
+}
+
+// Never write options on a frontend request. Pause persistently on activation
+// or admin requests so deactivating a detected competitor does not silently take over.
+function pause_on_conflict(): void {
+    $options = settings();
+    if ($options['output_enabled'] && conflicts()) {
+        $options['output_enabled'] = false;
+        update_option(SETTINGS_KEY, $options);
+    }
+}
+
+function output_enabled(): bool {
+    return !empty(settings()['output_enabled']) && !conflicts()
+        && (bool) apply_filters('uibms_seo_output_enabled', true);
+}
+
+function public_post($post): bool {
+    return $post instanceof \WP_Post && eligible_type($post->post_type)
+        && $post->post_status === 'publish' && $post->post_password === '';
+}
+
+function plain($value): string {
+    if (!is_string($value)) {
+        return '';
+    }
+    // Do not execute shortcodes or dynamic blocks while producing metadata.
+    $value = preg_replace('~</(?:p|div|li|h[1-6]|section|article|blockquote|tr)>|<br\s*/?>~i', '$0 ', $value) ?? $value;
+    $value = wp_strip_all_tags(strip_shortcodes($value), true);
+    $value = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $normalized = preg_replace('/[\s\p{Z}]+/u', ' ', $value);
+    return trim(is_string($normalized) ? $normalized : $value);
+}
+
+function template(string $format, array $tokens): string {
+    return plain(strtr($format, $tokens));
+}
+
+function metadata_for_post(\WP_Post $post, ?array $meta = null, ?array $draft = null): array {
+    $meta = $meta ?? read_meta($post->ID);
+    $options = settings();
+    $title = plain($draft['title'] ?? $post->post_title);
+    $site = plain(get_bloginfo('name', 'raw'));
+    $tagline = plain(get_bloginfo('description', 'raw'));
+    $excerpt = plain($draft['excerpt'] ?? $post->post_excerpt);
+    if ($excerpt === '') {
+        $content = plain($draft['content'] ?? $post->post_content);
+        // Only generated descriptions are summarized; custom metadata is never truncated.
+        $excerpt = $content === '' ? '' : wp_trim_words($content, 35, '…');
+    }
+    $tokens = ['{title}' => $title, '{site}' => $site, '{tagline}' => $tagline, '{excerpt}' => $excerpt];
+    $automatic_title = template((string) $options['title_template'], $tokens);
+    if ($options['title_template'] === defaults()['title_template']) {
+        $automatic_title = $title === '' ? $site : (($site === '' || $title === $site) ? $title : $title . ' – ' . $site);
+    }
+    if ($automatic_title === '') {
+        $automatic_title = $title !== '' ? $title : $site;
+    }
+    $automatic_description = template((string) $options['description_template'], $tokens);
+    $custom_title = plain($meta['_uibms_seo_title'] ?? '');
+    $custom_description = plain($meta['_uibms_seo_description'] ?? '');
+    $resolved_title = $custom_title !== '' ? $custom_title : $automatic_title;
+    $resolved_description = $custom_description !== '' ? $custom_description : $automatic_description;
+    $image_id = (int) ($meta['_uibms_seo_social_image'] ?? 0);
+    $featured_id = isset($draft['featured_media']) ? absint($draft['featured_media']) : (int) get_post_thumbnail_id($post);
+    $image = null;
+    foreach (array_unique([$image_id, $featured_id, (int) $options['social_image']]) as $candidate) {
+        $image = public_image($candidate);
+        if ($image) {
+            break;
+        }
+    }
+    return [
+        'title' => $resolved_title,
+        'description' => $resolved_description,
+        'automatic_title' => $automatic_title,
+        'automatic_description' => $automatic_description,
+        'canonical' => absolute_url($meta['_uibms_seo_canonical'] ?? ''),
+        'social_title' => plain($meta['_uibms_seo_social_title'] ?? '') ?: $resolved_title,
+        'social_description' => plain($meta['_uibms_seo_social_description'] ?? '') ?: $resolved_description,
+        'image' => $image,
+        'noindex' => ($meta['_uibms_seo_index'] ?? '') === 'noindex',
+        'nofollow' => ($meta['_uibms_seo_follow'] ?? '') === 'nofollow',
+    ];
+}
+
+function public_image(int $id): ?array {
+    if ($id <= 0 || !wp_attachment_is_image($id)) {
+        return null;
+    }
+    $attachment = get_post($id);
+    if (!$attachment || !in_array($attachment->post_status, ['inherit', 'publish'], true) || $attachment->post_password !== '') {
+        return null;
+    }
+    if ($attachment->post_parent && !public_post(get_post($attachment->post_parent))) {
+        return null;
+    }
+    $src = wp_get_attachment_image_src($id, 'full');
+    if (!$src || !absolute_url($src[0])) {
+        return null;
+    }
+    return ['id' => $id, 'url' => $src[0], 'width' => (int) $src[1], 'height' => (int) $src[2],
+        'alt' => plain(get_post_meta($id, '_wp_attachment_image_alt', true))];
+}
+
+function register_frontend(): void {
+    if (!output_enabled()) {
+        return;
+    }
+    add_filter('document_title_parts', __NAMESPACE__ . '\title_parts', 20);
+    add_filter('get_canonical_url', __NAMESPACE__ . '\canonical_url', 20, 2);
+    add_filter('wp_robots', __NAMESPACE__ . '\robots', 20);
+    add_action('wp_head', __NAMESPACE__ . '\render_head', 5);
+}
+
+function frontend_context(): bool {
+    return !is_admin() && !is_feed() && !is_preview() && !is_404() && !is_search()
+        && !is_embed() && (bool) get_option('blog_public');
+}
+
+function current_post(): ?\WP_Post {
+    if (!frontend_context() || (!is_singular() && !is_home())) {
+        return null;
+    }
+    if (is_home()) {
+        $posts_page = (int) get_option('page_for_posts');
+        if (is_front_page() || $posts_page <= 0) {
+            return null;
+        }
+        $post = get_post($posts_page);
+    } else {
+        $post = get_queried_object();
+    }
+    return public_post($post) ? $post : null;
+}
+
+function current_metadata(): ?array {
+    static $cache = [];
+    $post = current_post();
+    if (!$post) {
+        return null;
+    }
+    if (!isset($cache[$post->ID])) {
+        $cache[$post->ID] = metadata_for_post($post);
+    }
+    return $cache[$post->ID];
+}
+
+function paginated(): bool {
+    return (int) get_query_var('paged') > 1 || (int) get_query_var('page') > 1 || (int) get_query_var('cpage') > 0;
+}
+
+function title_parts(array $parts): array {
+    $data = current_metadata();
+    if (!$data || $data['title'] === '') {
+        return $parts;
+    }
+    // Core handles HTML escaping and pagination in wp_get_document_title().
+    $result = ['title' => $data['title']];
+    if (!empty($parts['page'])) {
+        $result['page'] = $parts['page'];
+    }
+    return $result;
+}
+
+function canonical_url($canonical, $post) {
+    if (!is_singular() || !frontend_context() || !public_post($post)
+        || get_queried_object_id() !== $post->ID || paginated()) {
+        return $canonical;
+    }
+    $data = current_metadata();
+    return !empty($data['canonical']) ? $data['canonical'] : $canonical;
+}
+
+function robots(array $directives): array {
+    if (is_admin() || is_feed() || is_embed()) {
+        return $directives;
+    }
+    $queried = is_singular() ? get_queried_object() : null;
+    if (is_search() || is_preview() || is_attachment() || ($queried instanceof \WP_Post && !public_post($queried))) {
+        unset($directives['index']);
+        $directives['noindex'] = true;
+    }
+    $data = current_metadata();
+    if (!empty($data['noindex'])) {
+        unset($directives['index']);
+        $directives['noindex'] = true;
+    }
+    if (!empty($data['nofollow'])) {
+        unset($directives['follow']);
+        $directives['nofollow'] = true;
+    }
+    // Never remove inherited noindex, nofollow or other restrictive directives.
+    return $directives;
+}
+
+function meta_tag(string $attribute, string $key, string $value): void {
+    if ($value !== '') {
+        printf("<meta %s=\"%s\" content=\"%s\" />\n", $attribute === 'property' ? 'property' : 'name', esc_attr($key), esc_attr($value));
+    }
+}
+
+function render_head(): void {
+    static $rendered = false;
+    if ($rendered || !frontend_context()) {
+        return;
+    }
+    $rendered = true;
+    $post = current_post();
+    $data = current_metadata();
+    $url = '';
+    if ($post && $data) {
+        if (is_singular()) {
+            $url = (string) wp_get_canonical_url($post);
+            // WordPress owns the singular rel=canonical tag.
+        } elseif (is_home() && !paginated()) {
+            $url = $data['canonical'] ?: (string) get_permalink($post);
+            if (absolute_url($url)) {
+                printf("<link rel=\"canonical\" href=\"%s\" />\n", esc_url($url));
+            }
+        }
+    } elseif (is_home() && is_front_page() && !paginated()) {
+        $description = plain(get_bloginfo('description', 'raw'));
+        $data = ['title' => plain(wp_get_document_title()), 'description' => $description,
+            'social_title' => plain(wp_get_document_title()), 'social_description' => $description,
+            'image' => public_image((int) settings()['social_image'])];
+        $url = home_url('/');
+        printf("<link rel=\"canonical\" href=\"%s\" />\n", esc_url($url));
+    } else {
+        // Taxonomy and other archive-specific metadata is deferred to SEO-02.
+        return;
+    }
+    // Avoid repeating first-page descriptions/social metadata on paginated content.
+    if (paginated()) {
+        return;
+    }
+    meta_tag('name', 'description', $data['description']);
+    meta_tag('property', 'og:title', $data['social_title']);
+    meta_tag('property', 'og:description', $data['social_description']);
+    meta_tag('property', 'og:site_name', plain(get_bloginfo('name', 'raw')));
+    meta_tag('property', 'og:type', $post && $post->post_type === 'post' ? 'article' : 'website');
+    meta_tag('property', 'og:url', absolute_url($url));
+    meta_tag('property', 'og:locale', str_replace('-', '_', get_locale()));
+    meta_tag('name', 'twitter:card', !empty($data['image']) ? 'summary_large_image' : 'summary');
+    meta_tag('name', 'twitter:title', $data['social_title']);
+    meta_tag('name', 'twitter:description', $data['social_description']);
+    if (!empty($data['image'])) {
+        $image = $data['image'];
+        meta_tag('property', 'og:image', $image['url']);
+        if ($image['width'] > 0 && $image['height'] > 0) {
+            meta_tag('property', 'og:image:width', (string) $image['width']);
+            meta_tag('property', 'og:image:height', (string) $image['height']);
+        }
+        meta_tag('property', 'og:image:alt', $image['alt']);
+        meta_tag('name', 'twitter:image', $image['url']);
+        meta_tag('name', 'twitter:image:alt', $image['alt']);
+    }
+}
+
+function register_preview_route(): void {
+    register_rest_route('uibms-seo/v1', '/preview/(?P<id>\d+)', [
+        'methods' => 'POST',
+        'permission_callback' => static function (\WP_REST_Request $request) {
+            $id = (int) $request['id'];
+            $post = get_post($id);
+            return $post && eligible_type($post->post_type) && current_user_can('edit_post', $id);
+        },
+        'callback' => __NAMESPACE__ . '\preview',
+    ]);
+}
+
+function preview(\WP_REST_Request $request) {
+    $post = get_post((int) $request['id']);
+    if (!$post instanceof \WP_Post || !eligible_type($post->post_type) || !current_user_can('edit_post', $post->ID)) {
+        return new \WP_Error('uibms_seo_preview_unavailable', __('Preview unavailable.', 'uibms-seo'), ['status' => 403]);
+    }
+    $body = $request->get_json_params();
+    $body = is_array($body) ? $body : [];
+    $draft = [];
+    foreach (['title', 'excerpt', 'content'] as $key) {
+        if (isset($body[$key]) && is_string($body[$key])) {
+            $draft[$key] = $body[$key];
+        }
+    }
+    if (isset($body['featured_media']) && is_scalar($body['featured_media'])) {
+        $draft['featured_media'] = absint($body['featured_media']);
+    }
+    $meta = read_meta($post->ID);
+    $incoming = isset($body['meta']) && is_array($body['meta']) ? $body['meta'] : [];
+    foreach (fields() as $key => $kind) {
+        if (array_key_exists($key, $incoming)) {
+            $meta[$key] = sanitize_value($kind, $incoming[$key]);
+        }
+    }
+    $result = metadata_for_post($post, $meta, $draft);
+    $result['url'] = $result['canonical'] ?: (string) get_permalink($post);
+    $result['protected'] = $post->post_password !== '' || $post->post_status === 'private' || !get_option('blog_public');
+    $response = rest_ensure_response($result);
+    $response->header('Cache-Control', 'private, no-store');
+    return $response;
+}

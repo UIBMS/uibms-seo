@@ -1,0 +1,232 @@
+<?php
+namespace UIBMS\SEO;
+
+defined('ABSPATH') || exit;
+
+function sanitize_settings($input): array {
+    $input = is_array($input) ? $input : [];
+    $result = settings();
+    $result['output_enabled'] = !empty($input['output_enabled']) && !conflicts();
+    foreach (['title_template', 'description_template'] as $key) {
+        $value = isset($input[$key]) && is_string($input[$key]) ? sanitize_text_field($input[$key]) : '';
+        $result[$key] = $value !== '' ? $value : defaults()[$key];
+    }
+    $result['social_image'] = sanitize_value('image', $input['social_image'] ?? 0);
+    return $result;
+}
+
+function register_settings(): void {
+    register_setting('uibms_seo', SETTINGS_KEY, [
+        'type' => 'array',
+        'default' => defaults(),
+        'sanitize_callback' => __NAMESPACE__ . '\sanitize_settings',
+    ]);
+}
+
+function register_settings_page(): void {
+    add_options_page(__('SEO Settings', 'uibms-seo'), __('SEO', 'uibms-seo'), 'manage_options', 'uibms-seo', __NAMESPACE__ . '\settings_page');
+}
+
+function conflict_notice(): void {
+    $names = conflicts();
+    if ($names) {
+        echo '<p class="notice notice-warning inline">' . esc_html(sprintf(__('Metadata output is paused because another SEO plugin is active: %s. Your UIBMS SEO settings can still be edited. Do not switch ownership before reviewing existing metadata and redirects.', 'uibms-seo'), implode(', ', $names))) . '</p>';
+    } elseif (!output_enabled()) {
+        echo '<p class="notice notice-warning inline">' . esc_html__('Metadata output is paused. Review existing SEO settings and redirects before enabling it in Settings → SEO.', 'uibms-seo') . '</p>';
+    }
+}
+
+function settings_page(): void {
+    if (!current_user_can('manage_options')) {
+        return;
+    }
+    $options = settings();
+    ?>
+    <div class="wrap">
+        <h1><?php esc_html_e('SEO Settings', 'uibms-seo'); ?></h1>
+        <?php settings_errors(); conflict_notice(); ?>
+        <form action="options.php" method="post">
+            <?php settings_fields('uibms_seo'); ?>
+            <details open>
+                <summary><strong><?php esc_html_e('General', 'uibms-seo'); ?></strong></summary>
+                <table class="form-table" role="presentation"><tr>
+                    <th scope="row"><?php esc_html_e('Metadata output', 'uibms-seo'); ?></th>
+                    <td>
+                        <input type="hidden" name="uibms_seo_settings[output_enabled]" value="0">
+                        <label><input type="checkbox" name="uibms_seo_settings[output_enabled]" value="1" <?php checked($options['output_enabled']); disabled((bool) conflicts()); ?>>
+                        <?php esc_html_e('Enable UIBMS SEO metadata', 'uibms-seo'); ?></label>
+                        <p class="description"><?php esc_html_e('Known competing SEO plugins pause output automatically. Enabling after a conflict requires a deliberate save.', 'uibms-seo'); ?></p>
+                    </td>
+                </tr></table>
+            </details>
+            <hr>
+            <details>
+                <summary><strong><?php esc_html_e('Metadata', 'uibms-seo'); ?></strong></summary>
+                <table class="form-table" role="presentation">
+                    <?php foreach (['title_template' => __('Title template', 'uibms-seo'), 'description_template' => __('Description template', 'uibms-seo')] as $key => $label) : ?>
+                        <tr><th scope="row"><label for="<?php echo esc_attr($key); ?>"><?php echo esc_html($label); ?></label></th>
+                        <td><input class="regular-text" type="text" id="<?php echo esc_attr($key); ?>" name="uibms_seo_settings[<?php echo esc_attr($key); ?>]" value="<?php echo esc_attr($options[$key]); ?>" placeholder="<?php echo esc_attr(defaults()[$key]); ?>"></td></tr>
+                    <?php endforeach; ?>
+                    <tr><th scope="row"><?php esc_html_e('Template variables', 'uibms-seo'); ?></th>
+                    <td><code>{title}</code> <code>{site}</code> <code>{tagline}</code> <code>{excerpt}</code>
+                        <p class="description"><?php esc_html_e('Empty templates restore the defaults. Individual page overrides take precedence.', 'uibms-seo'); ?></p></td></tr>
+                </table>
+            </details>
+            <hr>
+            <details>
+                <summary><strong><?php esc_html_e('Social sharing', 'uibms-seo'); ?></strong></summary>
+                <table class="form-table" role="presentation"><tr><th scope="row"><?php esc_html_e('Global fallback image', 'uibms-seo'); ?></th><td>
+                    <?php image_control('uibms_seo_settings[social_image]', (int) $options['social_image']); ?>
+                    <p class="description"><?php esc_html_e('Used when neither a custom social image nor an eligible featured image is available. Suggested dimensions: 1200 × 630 pixels.', 'uibms-seo'); ?></p>
+                </td></tr></table>
+            </details>
+            <?php submit_button(); ?>
+        </form>
+    </div>
+    <?php
+}
+
+function image_control(string $name, int $id): void {
+    ?>
+    <div data-uibms-image>
+        <input type="hidden" name="<?php echo esc_attr($name); ?>" value="<?php echo esc_attr((string) $id); ?>" data-uibms-image-id>
+        <p data-uibms-image-preview><?php if ($id) { echo wp_get_attachment_image($id, 'thumbnail'); } ?></p>
+        <button type="button" class="button" data-uibms-image-select><?php esc_html_e('Select image', 'uibms-seo'); ?></button>
+        <button type="button" class="button-link" data-uibms-image-remove <?php if (!$id) { echo 'hidden'; } ?>><?php esc_html_e('Reset to automatic', 'uibms-seo'); ?></button>
+    </div>
+    <?php
+}
+
+function editor_supports_panel($post): bool {
+    return $post instanceof \WP_Post && rest_meta_supported($post->post_type)
+        && function_exists('use_block_editor_for_post') && use_block_editor_for_post($post);
+}
+
+function enqueue_editor(): void {
+    $screen = get_current_screen();
+    if (!$screen || $screen->base !== 'post' || !rest_meta_supported((string) $screen->post_type)) {
+        return;
+    }
+    wp_enqueue_script('uibms-seo-editor', plugins_url('assets/editor.js', FILE),
+        ['wp-plugins', 'wp-edit-post', 'wp-editor', 'wp-element', 'wp-components', 'wp-data', 'wp-block-editor', 'wp-api-fetch', 'wp-i18n'], VERSION, true);
+    wp_localize_script('uibms-seo-editor', 'uibmsSEO', ['outputEnabled' => output_enabled() ? '1' : '0']);
+    wp_set_script_translations('uibms-seo-editor', 'uibms-seo');
+}
+
+function enqueue_admin_assets(string $hook): void {
+    $screen = get_current_screen();
+    $post = $GLOBALS['post'] ?? null;
+    $settings_screen = $hook === 'settings_page_uibms-seo';
+    $classic = $screen && $screen->base === 'post' && $post instanceof \WP_Post
+        && eligible_type($post->post_type) && !editor_supports_panel($post);
+    if (!$settings_screen && !$classic) {
+        return;
+    }
+    wp_enqueue_media();
+    wp_enqueue_script('uibms-seo-admin', plugins_url('assets/admin.js', FILE), ['wp-api-fetch', 'wp-i18n'], VERSION, true);
+    wp_set_script_translations('uibms-seo-admin', 'uibms-seo');
+}
+
+function register_classic_box(string $type, $post): void {
+    if (!eligible_type($type) || !$post instanceof \WP_Post || editor_supports_panel($post)) {
+        return;
+    }
+    add_meta_box('uibms-seo', __('SEO', 'uibms-seo'), __NAMESPACE__ . '\classic_box', $type, 'normal', 'default');
+}
+
+function classic_box(\WP_Post $post): void {
+    $meta = read_meta($post->ID);
+    $resolved = metadata_for_post($post, $meta);
+    wp_nonce_field('uibms_seo_save', 'uibms_seo_nonce');
+    conflict_notice();
+    ?>
+    <div data-uibms-classic="<?php echo esc_attr((string) $post->ID); ?>">
+        <?php classic_text($meta, '_uibms_seo_title', __('SEO title', 'uibms-seo'), $resolved['automatic_title']); ?>
+        <?php classic_count('title', $resolved['title']); ?>
+        <?php classic_text($meta, '_uibms_seo_description', __('Meta description', 'uibms-seo'), $resolved['automatic_description'], true); ?>
+        <?php classic_count('description', $resolved['description']); ?>
+        <details><summary><?php esc_html_e('Search preview', 'uibms-seo'); ?></summary>
+            <p data-uibms-preview-url><?php echo esc_html($resolved['canonical'] ?: get_permalink($post)); ?></p>
+            <p><strong data-uibms-preview-title><?php echo esc_html($resolved['title']); ?></strong></p>
+            <p data-uibms-preview-description><?php echo esc_html($resolved['description']); ?></p>
+            <p class="description"><?php esc_html_e('Illustrative preview. Actual search results may differ.', 'uibms-seo'); ?></p>
+        </details><hr>
+        <details><summary><?php esc_html_e('Social sharing', 'uibms-seo'); ?></summary>
+            <?php classic_text($meta, '_uibms_seo_social_title', __('Social title', 'uibms-seo'), __('Inherit SEO title', 'uibms-seo')); ?>
+            <?php classic_text($meta, '_uibms_seo_social_description', __('Social description', 'uibms-seo'), __('Inherit meta description', 'uibms-seo'), true); ?>
+            <p><strong><?php esc_html_e('Social image', 'uibms-seo'); ?></strong></p>
+            <?php image_control('uibms_meta[_uibms_seo_social_image]', $meta['_uibms_seo_social_image']); ?>
+            <p class="description"><?php esc_html_e('Automatic: featured image, then global fallback. Suggested dimensions: 1200 × 630 pixels.', 'uibms-seo'); ?></p>
+        </details><hr>
+        <details><summary><?php esc_html_e('Advanced', 'uibms-seo'); ?></summary>
+            <?php classic_text($meta, '_uibms_seo_canonical', __('Canonical URL', 'uibms-seo'), __('Automatic', 'uibms-seo')); ?>
+            <?php foreach (['_uibms_seo_index' => [__('Indexing', 'uibms-seo'), 'noindex', __('Do not index', 'uibms-seo')], '_uibms_seo_follow' => [__('Following links', 'uibms-seo'), 'nofollow', __('Do not follow', 'uibms-seo')]] as $key => $field) : ?>
+                <p><label for="<?php echo esc_attr($key); ?>"><?php echo esc_html($field[0]); ?></label><br>
+                    <select id="<?php echo esc_attr($key); ?>" name="uibms_meta[<?php echo esc_attr($key); ?>]">
+                        <option value=""><?php esc_html_e('Inherit', 'uibms-seo'); ?></option>
+                        <option value="<?php echo esc_attr($field[1]); ?>" <?php selected($meta[$key], $field[1]); ?>><?php echo esc_html($field[2]); ?></option>
+                    </select>
+                </p>
+            <?php endforeach; ?>
+            <p class="description"><?php esc_html_e('Inherited privacy and indexing restrictions cannot be overridden here.', 'uibms-seo'); ?></p>
+        </details>
+        <p data-uibms-preview-status class="description" role="status"></p>
+    </div>
+    <?php
+}
+
+function classic_count(string $field, string $value): void {
+    $count = preg_match_all('/./us', $value);
+    $count = $count === false ? strlen($value) : $count;
+    $description = $field === 'description';
+    $min = $description ? 70 : 30;
+    $max = $description ? 160 : 60;
+    $color = '#50575e';
+    $message = __('Short, but may be sufficient', 'uibms-seo');
+    if ($count === 0) {
+        $message = $description ? __('No description', 'uibms-seo') : __('Missing resolved title', 'uibms-seo');
+        $color = $description ? '#50575e' : '#b32d2e';
+    } elseif ($count > $max) {
+        $color = '#8a4b08';
+        $message = __('May be truncated', 'uibms-seo');
+    } elseif ($count >= $min) {
+        $color = '#006b36';
+        $message = __('Suggested length', 'uibms-seo');
+    }
+    printf('<p data-uibms-count="%s" aria-live="polite" style="color:%s">%s</p>', esc_attr($field), esc_attr($color),
+        esc_html(sprintf(__('%1$d / %2$d suggested — %3$s', 'uibms-seo'), $count, $max, $message)));
+}
+
+function classic_text(array $meta, string $key, string $label, string $placeholder, bool $textarea = false): void {
+    ?>
+    <p><label for="<?php echo esc_attr($key); ?>"><?php echo esc_html($label); ?></label><br>
+    <?php if ($textarea) : ?>
+        <textarea class="widefat" rows="3" id="<?php echo esc_attr($key); ?>" name="uibms_meta[<?php echo esc_attr($key); ?>]" placeholder="<?php echo esc_attr($placeholder); ?>"><?php echo esc_textarea($meta[$key]); ?></textarea>
+    <?php else : ?>
+        <input class="widefat" type="text" id="<?php echo esc_attr($key); ?>" name="uibms_meta[<?php echo esc_attr($key); ?>]" value="<?php echo esc_attr($meta[$key]); ?>" placeholder="<?php echo esc_attr($placeholder); ?>">
+    <?php endif; ?>
+    </p>
+    <?php
+}
+
+function save_classic_metadata(int $id, \WP_Post $post): void {
+    if (!eligible_type($post->post_type) || wp_is_post_revision($id) || wp_is_post_autosave($id)
+        || !current_user_can('edit_post', $id) || !isset($_POST['uibms_seo_nonce'], $_POST['uibms_meta'])
+        || !is_string($_POST['uibms_seo_nonce']) || !is_array($_POST['uibms_meta'])
+        || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['uibms_seo_nonce'])), 'uibms_seo_save')) {
+        return;
+    }
+    $values = wp_unslash($_POST['uibms_meta']);
+    foreach (fields() as $key => $kind) {
+        if (!array_key_exists($key, $values)) {
+            continue;
+        }
+        $value = sanitize_value($kind, $values[$key]);
+        if ($value === '' || $value === 0) {
+            delete_post_meta($id, $key);
+        } else {
+            // Metadata API unslashes input; preserve literal backslashes in saved values.
+            update_post_meta($id, $key, is_string($value) ? wp_slash($value) : $value);
+        }
+    }
+}
