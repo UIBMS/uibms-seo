@@ -21,7 +21,7 @@ UIBMS\SEO\load_discovery_modules();
 require_once dirname(__DIR__) . '/includes/migration.php';
 $checks = [
     'bootstrap output' => $output === '',
-    'version' => UIBMS\SEO\VERSION === '0.1.0-rc.2',
+    'version' => UIBMS\SEO\VERSION === '0.1.0-rc.3',
     'optional modules absent on bootstrap' => $lazy,
     'template' => UIBMS\SEO\defaults()['title_template'] === '{title} – {site}',
     'plain' => UIBMS\SEO\plain('<p>Hello</p> &amp; goodbye') === 'Hello & goodbye',

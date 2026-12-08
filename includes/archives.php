@@ -42,23 +42,88 @@ function term_metadata(\WP_Term $term): array {
         'social_title' => $title, 'social_description' => $description, 'image' => public_image((int) $options['social_image'])];
 }
 
-function archive_url(bool $override = true): string {
-    if (!frontend_context() || !is_archive() || is_author()) {
-        // Author archives get native titles; no invented author canonical.
+// Build pagination only from a trusted native permalink. Do not copy the
+// request URI, tracking parameters, preview tokens or arbitrary query args.
+function listing_page_url(string $base, int $page): string {
+    $base = absolute_url($base);
+    if (!$base || $page <= 1) {
+        return $base;
+    }
+    global $wp_rewrite;
+    $parts = explode('?', $base, 2);
+    $query = $parts[1] ?? '';
+    $args = [];
+    if ($query !== '') {
+        parse_str($query, $args);
+    }
+    // Query-style native archive links retain their identifying parameters.
+    // Language-only query links may still use the site's pretty pagination.
+    if (!$wp_rewrite->using_permalinks() || array_diff(array_keys($args), ['lang'])) {
+        return absolute_url(add_query_arg('paged', $page, $base));
+    }
+    $path = untrailingslashit($parts[0]);
+    if ($wp_rewrite->using_index_permalinks()
+        && !preg_match('~(?:^|/)' . preg_quote($wp_rewrite->index, '~') . '(?:/|$)~', (string) wp_parse_url($path, PHP_URL_PATH))) {
+        $path .= '/' . $wp_rewrite->index;
+    }
+    $url = user_trailingslashit($path . '/' . $wp_rewrite->pagination_base . '/' . $page, 'paged');
+    return absolute_url($url . ($query !== '' ? '?' . $query : ''));
+}
+
+function current_home_url(): string {
+    // Translation plugins own URL selection and hreflang relationships.
+    if (function_exists('pll_home_url')) {
+        $translated = absolute_url((string) \pll_home_url());
+        if ($translated) {
+            return $translated;
+        }
+    }
+    return absolute_url(home_url('/'));
+}
+
+function posts_listing_url(bool $override = true): string {
+    if (!frontend_context() || !is_home()) {
         return '';
     }
+    $page = max(1, (int) get_query_var('paged'));
+    if (is_front_page()) {
+        $url = current_home_url();
+    } else {
+        $post = current_post();
+        if (!$post) {
+            return '';
+        }
+        $url = (string) get_permalink($post);
+        if ($override && $page === 1) {
+            $custom = absolute_url(get_post_meta($post->ID, '_uibms_seo_canonical', true));
+            if ($custom) {
+                return $custom;
+            }
+        }
+    }
+    return listing_page_url($url, $page);
+}
+
+function archive_url(bool $override = true): string {
+    if (!frontend_context() || !is_archive()) {
+        return '';
+    }
+    $page = max(1, (int) get_query_var('paged'));
     $term = current_term();
     if ($term) {
         $url = get_term_link($term);
         if (is_wp_error($url)) {
             return '';
         }
-        if ($override && !paginated()) {
+        if ($override && $page === 1) {
             $custom = absolute_url(get_term_meta($term->term_id, '_uibms_seo_canonical', true));
             if ($custom) {
                 return $custom;
             }
         }
+    } elseif (is_author()) {
+        $author = get_queried_object();
+        $url = $author instanceof \WP_User ? get_author_posts_url($author->ID) : '';
     } elseif (is_post_type_archive()) {
         $type = get_queried_object();
         $url = $type instanceof \WP_Post_Type && eligible_type($type->name) ? get_post_type_archive_link($type->name) : '';
@@ -71,24 +136,28 @@ function archive_url(bool $override = true): string {
     } else {
         return '';
     }
-    // Preserve pagination rather than canonically collapsing archives to page 1.
-    if (paginated()) {
-        return '';
-    }
-    return absolute_url($url);
+    return listing_page_url(is_string($url) ? $url : '', $page);
 }
 
 function archive_metadata(): ?array {
+    if (!archive_url()) {
+        return null;
+    }
     $term = current_term();
     if ($term) {
         return term_metadata($term);
     }
-    if (!archive_url()) {
-        return null;
+    $description = '';
+    $object = get_queried_object();
+    // Only the native public biography/registered archive description, never
+    // account email, login, private user data or invented archive text.
+    if (is_author() && $object instanceof \WP_User) {
+        $description = plain(get_the_author_meta('description', $object->ID));
+    } elseif (is_post_type_archive() && $object instanceof \WP_Post_Type) {
+        $description = plain($object->description);
     }
-    // Core provides the title; do not make up archive descriptions.
-    return ['title' => '', 'description' => '', 'canonical' => '',
-        'noindex' => false, 'nofollow' => false, 'social_title' => '', 'social_description' => '',
+    return ['title' => '', 'description' => $description, 'canonical' => '',
+        'noindex' => false, 'nofollow' => false, 'social_title' => '', 'social_description' => $description,
         'image' => public_image((int) settings()['social_image'])];
 }
 

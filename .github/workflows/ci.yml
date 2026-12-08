@@ -2,7 +2,7 @@ name: Release validation
 on:
   workflow_dispatch:
   push:
-    branches: [seo-04-release, seo-05-performance]
+    branches: [seo-04-release, seo-05-performance, seo-06-integrity]
 permissions:
   contents: read
 jobs:
@@ -83,6 +83,7 @@ jobs:
           wp rewrite structure '/%postname%/' --path="$WP_PATH"
           wp eval-file tests/fixture-setup.php --path="$WP_PATH"
           cat "$FIXTURE_FILE"
+          wp eval-file tests/plain-permalinks.php --path="$WP_PATH"
       - name: Mocked IndexNow transport and queue
         run: wp eval-file tests/fixture-indexnow.php --path="$WP_PATH"
       - name: Start local HTTP server

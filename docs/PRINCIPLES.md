@@ -30,3 +30,7 @@ Verify preservation of data across updates and deactivation, native WordPress st
 ## Release validation policy
 
 All three standards are mandatory for production release. Routine development commits and merges do not automatically run CI; use the manual release validation workflow for major milestones or when explicitly requested. The initial proposed milestone is the feature-complete v0.1.0 release candidate. Expand the bootstrap-only test suite to cover the approved acceptance requirements before certification. Record untested or failed cases as pending and do not label them passed.
+
+## Product boundary — automatic SEO engine
+
+Essential technical SEO works immediately when the plugin owns output. Prefer existing native content and verified integration data; do not invent facts. New functionality must have a documented discovery, indexing, visibility, presentation or interoperability purpose. No SEO analytics dashboard, Search Console/Bing data synchronization, keyword tracking, meta keywords, crawler audit engine or content rewriting. Existing native settings only for facts that cannot be inferred. Translation systems own hreflang and language routing; do not create competing annotations. Use explicit integration hooks for authoritative indexing restrictions or existing canonical owners, never buffer the entire frontend or probe URLs on every page.

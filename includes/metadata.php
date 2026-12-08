@@ -381,6 +381,7 @@ function register_frontend(): void {
     add_filter('document_title_parts', __NAMESPACE__ . '\title_parts', 20);
     add_filter('get_canonical_url', __NAMESPACE__ . '\canonical_url', 20, 2);
     add_filter('wp_robots', __NAMESPACE__ . '\robots', 20);
+    add_filter('wp_robots', __NAMESPACE__ . '\final_robots', PHP_INT_MAX);
     add_action('wp_head', __NAMESPACE__ . '\render_head', 5);
     add_action('wp_head', __NAMESPACE__ . '\render_schema', 20);
     add_action('wp_head', __NAMESPACE__ . '\render_verification', 5);
@@ -422,7 +423,10 @@ function current_metadata(): ?array {
             }
             return $cache[$key];
         }
-        return archive_metadata();
+        if (!array_key_exists('archive', $cache)) {
+            $cache['archive'] = archive_metadata();
+        }
+        return $cache['archive'];
     }
     if (!isset($cache[$post->ID])) {
         $cache[$post->ID] = metadata_for_post($post, null, null, false);
@@ -456,12 +460,67 @@ function canonical_url($canonical, $post) {
     return !empty($data['canonical']) ? $data['canonical'] : $canonical;
 }
 
+// Integrations with authoritative indexing rules may declare a restriction
+// once for the public page, sitemap and optional discovery. No remote probes.
+function indexable_object($object, string $url): bool {
+    if (!get_option('blog_public')) {
+        return false;
+    }
+    if ($object instanceof \WP_Post) {
+        if (!public_post($object) || in_array('noindex', get_post_meta($object->ID, '_uibms_seo_index', false), true)) {
+            return false;
+        }
+    } elseif ($object instanceof \WP_Term) {
+        if (!eligible_taxonomy($object->taxonomy) || in_array('noindex', get_term_meta($object->term_id, '_uibms_seo_index', false), true)) {
+            return false;
+        }
+    }
+    return (bool) apply_filters('uibms_seo_indexable', true, $object, $url);
+}
+
+function discovery_membership($object, string $url): bool {
+    if (!absolute_url($url) || !indexable_object($object, $url)) {
+        return false;
+    }
+    if ($object instanceof \WP_Post) {
+        $kind = 'post';
+        $id = $object->ID;
+    } elseif ($object instanceof \WP_Term) {
+        $kind = 'term';
+        $id = $object->term_id;
+    } else {
+        return !apply_filters('uibms_seo_known_redirect', false, $url, $object);
+    }
+    if (in_array('1', get_metadata($kind, $id, '_uibms_seo_sitemap_exclude', false), true)) {
+        return false;
+    }
+    $canonical = absolute_url(get_metadata($kind, $id, '_uibms_seo_canonical', true));
+    return (!$canonical || $canonical === $url)
+        && !apply_filters('uibms_seo_known_redirect', false, $url, $object);
+}
+
+function current_indexable(): bool {
+    if (!frontend_context()) {
+        return false;
+    }
+    $post = current_post();
+    if ($post) {
+        $url = is_home() ? posts_listing_url(false) : (string) get_permalink($post);
+        return indexable_object($post, $url);
+    }
+    if (is_singular() || (is_home() && !is_front_page())) {
+        return false;
+    }
+    $url = is_home() ? posts_listing_url(false) : archive_url(false);
+    return !$url || indexable_object(get_queried_object(), $url);
+}
+
 function robots(array $directives): array {
     if (is_admin() || is_feed() || is_embed()) {
         return $directives;
     }
-    $queried = is_singular() ? get_queried_object() : null;
-    if (is_search() || is_preview() || is_attachment() || ($queried instanceof \WP_Post && !public_post($queried))) {
+    if (is_search() || is_preview() || is_attachment() || is_404()
+        || !get_option('blog_public') || (frontend_context() && !current_indexable())) {
         unset($directives['index']);
         $directives['noindex'] = true;
     }
@@ -474,8 +533,49 @@ function robots(array $directives): array {
         unset($directives['follow']);
         $directives['nofollow'] = true;
     }
-    // Never remove inherited noindex, nofollow or other restrictive directives.
     return $directives;
+}
+
+// Record the final native robots array for schema rendering without executing
+// arbitrary wp_robots filters a second time. Respect restrictions already
+// present in HTTP response headers when PHP can observe them.
+function final_robots(array $directives): array {
+    if (!empty($directives['noindex']) || !empty($directives['none'])) {
+        unset($directives['index']);
+    }
+    if (!empty($directives['nofollow']) || !empty($directives['none'])) {
+        unset($directives['follow']);
+    }
+    $GLOBALS['uibms_seo_final_noindex'] = !empty($directives['noindex']) || !empty($directives['none']);
+    return $directives;
+}
+
+function response_noindex(): bool {
+    if (!empty($GLOBALS['uibms_seo_final_noindex'])) {
+        return true;
+    }
+    foreach (headers_list() as $header) {
+        if (stripos($header, 'X-Robots-Tag:') === 0 && preg_match('/(?:^|[\s,:])(?:noindex|none)(?:$|[\s,;])/i', substr($header, 13))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Use the active content locale. Polylang exposes the actual current
+// language; WPML and other providers can filter native WordPress locale.
+// Do not generate hreflang independently of the translation owner.
+function content_locale(): string {
+    $locale = function_exists('pll_current_language') ? \pll_current_language('locale') : false;
+    $locale = is_string($locale) && $locale !== '' ? $locale : get_locale();
+    $locale = apply_filters('uibms_seo_content_locale', $locale);
+    return is_string($locale) && preg_match('/^[a-zA-Z]{2,3}(?:[-_][a-zA-Z0-9]{2,8}){0,3}$/D', $locale) ? $locale : '';
+}
+
+function social_locale(): string {
+    $locale = str_replace('-', '_', content_locale());
+    // OG locale has language_TERRITORY syntax. Do not infer a country.
+    return preg_match('/^([a-z]{2,3})_([A-Z]{2})(?:_.*)?$/D', $locale, $m) ? $m[1] . '_' . $m[2] : '';
 }
 
 function meta_tag(string $attribute, string $key, string $value): void {
@@ -493,33 +593,38 @@ function render_head(): void {
     $post = current_post();
     $data = current_metadata();
     $url = '';
-    if ($post && $data) {
-        if (is_singular()) {
-            $url = (string) wp_get_canonical_url($post);
-            // WordPress owns the singular rel=canonical tag.
-        } elseif (is_home() && !paginated()) {
-            $url = $data['canonical'] ?: (string) get_permalink($post);
-            if (absolute_url($url)) {
-                printf("<link rel=\"canonical\" href=\"%s\" />\n", esc_url($url));
-            }
+    if ($post && $data && is_singular()) {
+        $url = (string) wp_get_canonical_url($post);
+        // WordPress owns singular canonicals including <!--nextpage-->.
+    } elseif (is_home()) {
+        $url = posts_listing_url();
+        if (!$url) {
+            return;
         }
-    } elseif (is_home() && is_front_page() && !paginated()) {
-        $description = plain(get_bloginfo('description', 'raw'));
-        $data = ['title' => plain(wp_get_document_title()), 'description' => $description,
-            'social_title' => plain(wp_get_document_title()), 'social_description' => $description,
-            'image' => public_image((int) settings()['social_image'])];
-        $url = home_url('/');
-        printf("<link rel=\"canonical\" href=\"%s\" />\n", esc_url($url));
-    } elseif (is_archive() && $data && !paginated() && ($url = archive_url())) {
-        printf("<link rel=\"canonical\" href=\"%s\" />\n", esc_url($url));
+        if (!$data && is_front_page()) {
+            $description = plain(get_bloginfo('description', 'raw'));
+            $title = plain(wp_get_document_title());
+            $data = ['title' => $title, 'description' => $description,
+                'social_title' => $title, 'social_description' => $description,
+                'image' => public_image((int) settings()['social_image'])];
+        }
+    } elseif (is_archive() && $data) {
+        $url = archive_url();
         if ($data['social_title'] === '') {
             $data['social_title'] = plain(wp_get_document_title());
         }
     } else {
         return;
     }
-    // Avoid repeating first-page descriptions/social metadata on paginated content.
-    if (paginated()) {
+    // Themes/integrators that own listing canonicals may opt out explicitly.
+    // Never inspect or buffer arbitrary frontend HTML to guess ownership.
+    if (!is_singular() && absolute_url($url)
+        && apply_filters('uibms_seo_listing_canonical_enabled', true, $url, get_queried_object())) {
+        printf("<link rel=\"canonical\" href=\"%s\" />\n", esc_url($url));
+    }
+    if (!$data || paginated()) {
+        // Canonical is still emitted for page 2+; do not copy social
+        // snippets and first-page article metadata across paginated URLs.
         return;
     }
     meta_tag('name', 'description', $data['description']);
@@ -528,7 +633,7 @@ function render_head(): void {
     meta_tag('property', 'og:site_name', plain(get_bloginfo('name', 'raw')));
     meta_tag('property', 'og:type', $post && $post->post_type === 'post' ? 'article' : 'website');
     meta_tag('property', 'og:url', absolute_url($url));
-    meta_tag('property', 'og:locale', str_replace('-', '_', get_locale()));
+    meta_tag('property', 'og:locale', social_locale());
     meta_tag('name', 'twitter:card', !empty($data['image']) ? 'summary_large_image' : 'summary');
     meta_tag('name', 'twitter:title', $data['social_title']);
     meta_tag('name', 'twitter:description', $data['social_description']);

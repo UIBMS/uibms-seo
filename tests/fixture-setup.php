@@ -64,11 +64,26 @@ $redirect = seo_fixture_post('fixture-redirect');
 $canonical = seo_fixture_post('fixture-canonical');
 update_post_meta($canonical, '_uibms_seo_canonical', get_permalink($post));
 $cpt = seo_fixture_post('fixture-portfolio', ['post_type' => 'seo_portfolio']);
+$restricted = seo_fixture_post('fixture-provider-noindex');
+$header_restricted = seo_fixture_post('fixture-header-noindex');
+$inherited_robots = seo_fixture_post('fixture-inherited-robots');
+$fr = seo_fixture_post('fixture-language-fr', ['post_title' => 'Article français', 'post_content' => '<p>Contenu français.</p>']);
+$en = seo_fixture_post('fixture-language-en', ['post_title' => 'English article']);
+update_post_meta($fr, 'fixture_translation_id', $en);
+update_post_meta($en, 'fixture_translation_id', $fr);
+$multi = seo_fixture_post('fixture-multipage', ['post_content' => '<p>First part.</p><!--nextpage--><p>Second part.</p>']);
+update_post_meta($multi, '_uibms_seo_canonical', get_permalink($post));
 $internal = seo_fixture_post('fixture-internal', ['post_type' => 'seo_internal']);
 $term = wp_insert_term('Fixture genre', 'seo_genre', ['slug' => 'fixture-genre']);
 seo_assert(!is_wp_error($term), 'Created public taxonomy fixture');
 $tid = (int) $term['term_id'];
 wp_set_object_terms($cpt, [$tid], 'seo_genre');
+for ($i = 1; $i <= 3; $i++) {
+    $id = seo_fixture_post('fixture-portfolio-' . $i, ['post_type' => 'seo_portfolio']);
+    wp_set_object_terms($id, [$tid], 'seo_genre');
+}
+update_term_meta($tid, '_uibms_seo_canonical', get_term_link($tid));
+update_user_meta(get_current_user_id(), 'description', 'Public fixture author biography.');
 
 $migration = seo_fixture_post('fixture-migration');
 update_post_meta($migration, 'rank_math_title', 'Preserve existing target');
@@ -157,5 +172,11 @@ $fixture = [
     'cpt' => get_permalink($cpt), 'internal' => get_permalink($internal), 'term' => $term_url,
     'front' => home_url('/'), 'blog' => get_permalink($blog), 'migration' => get_permalink($migration),
     'sitemap' => home_url('/wp-sitemap.xml'), 'base' => home_url('/'),
+    'restricted' => get_permalink($restricted), 'header_restricted' => get_permalink($header_restricted),
+    'inherited_robots' => get_permalink($inherited_robots), 'fr' => get_permalink($fr), 'en' => get_permalink($en),
+    'multi' => get_permalink($multi),
+    'author' => get_author_posts_url($author), 'year' => get_year_link((int) get_the_date('Y', $post)),
+    'cpt_archive' => get_post_type_archive_link('seo_portfolio'),
+    'post_id' => $post, 'term_id' => $tid, 'blog_id' => $blog, 'author_id' => $author,
 ];
 file_put_contents(getenv('FIXTURE_FILE'), wp_json_encode($fixture));

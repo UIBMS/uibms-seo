@@ -172,14 +172,7 @@ function schema_context_url(): string {
     if ($post && is_singular()) {
         return absolute_url((string) wp_get_canonical_url($post));
     }
-    if ($post && is_home()) {
-        $data = current_metadata();
-        return absolute_url($data['canonical'] ?: (string) get_permalink($post));
-    }
-    if (is_home() && is_front_page()) {
-        return absolute_url(home_url('/'));
-    }
-    return archive_url();
+    return is_home() ? posts_listing_url() : archive_url();
 }
 
 function schema_entity_node(string $type, string $url, \WP_Post $post, array $meta, array $data): ?array {
@@ -329,7 +322,7 @@ function schema_breadcrumb_node(string $url, $context): ?array {
 
 function schema_graph(): array {
     if (!output_enabled() || empty(settings()['schema_enabled']) || !frontend_context() || paginated()
-        || !apply_filters('uibms_seo_schema_enabled', true)) {
+        || response_noindex() || !current_indexable() || !apply_filters('uibms_seo_schema_enabled', true)) {
         return [];
     }
     $post = current_post();
@@ -338,7 +331,7 @@ function schema_graph(): array {
         return [];
     }
     $url = schema_context_url();
-    if (!$url) {
+    if (!$url || apply_filters('uibms_seo_known_redirect', false, $url, $post ?: get_queried_object())) {
         return [];
     }
     $data = current_metadata();
@@ -346,7 +339,7 @@ function schema_graph(): array {
         return [];
     }
     // Non-self canonicals describe another page. Avoid claiming its identity.
-    $actual = $post ? absolute_url((string) get_permalink($post)) : (is_home() ? absolute_url(home_url('/')) : archive_url(false));
+    $actual = is_home() ? posts_listing_url(false) : ($post ? absolute_url((string) get_permalink($post)) : archive_url(false));
     if ($actual && $url !== $actual) {
         return [];
     }
@@ -371,7 +364,7 @@ function schema_graph(): array {
     if (!empty($data['description'])) {
         $page['description'] = $data['description'];
     }
-    $language = str_replace('_', '-', get_bloginfo('language'));
+    $language = str_replace('_', '-', content_locale());
     if ($language !== '') {
         $page['inLanguage'] = $language;
     }

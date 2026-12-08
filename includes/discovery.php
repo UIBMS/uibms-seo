@@ -34,15 +34,11 @@ function discovery_url($value): string {
 }
 
 function discovery_post_url($post): string {
-    if (!discovery_active() || !public_post($post) || in_array($post->post_type, (array) settings()['sitemap_excluded_types'], true)
-        || get_post_meta($post->ID, '_uibms_seo_index', true) === 'noindex'
-        || get_post_meta($post->ID, '_uibms_seo_sitemap_exclude', true) === '1') {
+    if (!discovery_active() || !public_post($post) || in_array($post->post_type, (array) settings()['sitemap_excluded_types'], true)) {
         return '';
     }
     $url = discovery_url((string) get_permalink($post));
-    $canonical = absolute_url(get_post_meta($post->ID, '_uibms_seo_canonical', true));
-    if (!$url || ($canonical && $canonical !== $url)
-        || apply_filters('uibms_seo_known_redirect', false, $url, $post)
+    if (!discovery_membership($post, $url)
         || !apply_filters('uibms_seo_discovery_eligible', true, $post, $url)) {
         return '';
     }

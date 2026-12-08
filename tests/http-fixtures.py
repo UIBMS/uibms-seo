@@ -42,6 +42,8 @@ class Document(HTMLParser):
         return [a.get("content", "") for t, a in self.tags if t == "meta" and (a.get("name") == key or a.get("property") == key)]
     def canonical(self):
         return [a.get("href") for t, a in self.tags if t == "link" and a.get("rel") == "canonical"]
+    def languages(self):
+        return [(a.get("hreflang"), a.get("href")) for t, a in self.tags if t == "link" and a.get("rel") == "alternate" and a.get("hreflang")]
 
 def fetch(url, expected=200):
     try:
@@ -96,8 +98,32 @@ doc = Document(fetch(fixture["front"]))
 check(doc.meta("google-site-verification") == ["fixture-token"], "Homepage webmaster verification")
 doc = Document(fetch(fixture["blog"]))
 check(len(doc.canonical()) == 1 and doc.graphs, "Static posts page metadata")
-doc = Document(fetch(fixture["blog"].rstrip("/") + "/page/2/"))
-check(fixture["blog"] not in doc.canonical(), "Pagination not collapsed to first page")
+for name in ["blog", "term", "author", "year", "cpt_archive"]:
+    url = fixture[name]
+    doc = Document(fetch(url))
+    check(doc.canonical() == [url], name + " archive has exactly one canonical")
+    check(bool(doc.meta("og:title")), name + " archive has automatic social title")
+    if name == "author":
+        check(doc.meta("description") == ["Public fixture author biography."], "Native public author biography used")
+    if name == "cpt_archive":
+        check(doc.meta("description") == ["Public portfolio archive description."], "Native CPT archive description used")
+    page2 = url.rstrip("/") + "/page/2/"
+    doc = Document(fetch(page2 + "?utm_source=fixture&token=not-a-canonical"))
+    check(doc.canonical() == [page2], name + " pagination has exact self canonical without tracking parameters")
+    check(not doc.graphs and not doc.meta("og:title"), name + " paginated content does not repeat first-page graph")
+doc = Document(fetch(fixture["multi"].rstrip("/") + "/2/"))
+check(doc.canonical() == [fixture["multi"].rstrip("/") + "/2/"], "Core singular page-two canonical preserved despite first-page override")
+for name in ["restricted", "header_restricted", "inherited_robots"]:
+    doc = Document(fetch(fixture[name]))
+    directives = [token.strip() for value in doc.meta("robots") for token in value.split(",")]
+    check("noindex" in directives and "index" not in directives, name + " restrictive indexing wins")
+    check(not doc.graphs, name + " no structured data on restricted response")
+for name, lang in [("en", "en_US"), ("fr", "fr_FR")]:
+    doc = Document(fetch(fixture[name]))
+    check(doc.canonical() == [fixture[name]], "Translated content has its own canonical")
+    check(doc.meta("og:locale") == [lang], "Actual content locale used: " + name)
+    check(sorted(doc.languages()) == sorted([("en", fixture["en"]), ("fr", fixture["fr"])]), "Translation provider retains sole hreflang ownership")
+    check(any(node.get("inLanguage") == lang.replace("_", "-") for graph in doc.graphs for node in graph["@graph"]), "Schema language follows translation locale")
 
 ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9", "i": "http://www.google.com/schemas/sitemap-image/1.1"}
 index = ET.fromstring(fetch(fixture["sitemap"]))
@@ -113,7 +139,7 @@ for url in urls:
     images += [e.text for e in root.findall("s:url/i:image/i:loc", ns)]
     lastmods += [e.text for e in root.findall("s:url/s:lastmod", ns)]
 check(fixture["post"] in locations and fixture["cpt"] in locations, "Public post and CPT in valid sitemap XML")
-for name in ["noindex", "excluded", "protected", "private", "draft", "redirect", "canonical", "internal"]:
+for name in ["noindex", "excluded", "protected", "private", "draft", "redirect", "canonical", "internal", "restricted", "header_restricted", "inherited_robots"]:
     check(fixture[name] not in locations, "Sitemap excludes " + name)
 check("https://example.com/image.jpg?a=1&b=2" in images, "Valid image namespace and escaped image URL")
 check(bool(lastmods) and all("T" in v for v in lastmods), "Actual post modification dates in native XML")

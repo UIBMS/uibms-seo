@@ -162,12 +162,8 @@ function sitemap_entry(array $entry, \WP_Post $post, string $type): array {
     if (!output_enabled() || !using_native_extension()) {
         return $entry;
     }
-    $canonical = absolute_url(get_post_meta($post->ID, '_uibms_seo_canonical', true));
     $loc = absolute_url($entry['loc'] ?? '');
-    if (!public_post($post) || !$loc || ($canonical && $canonical !== $loc)
-        || get_post_meta($post->ID, '_uibms_seo_index', true) === 'noindex'
-        || get_post_meta($post->ID, '_uibms_seo_sitemap_exclude', true) === '1'
-        || apply_filters('uibms_seo_known_redirect', false, $loc, $post)) {
+    if (!discovery_membership($post, $loc)) {
         $entry['_uibms_exclude'] = true;
         return $entry;
     }
@@ -186,18 +182,21 @@ function sitemap_term_entry(array $entry, int $term_id, string $taxonomy, \WP_Te
         return $entry;
     }
     $loc = absolute_url($entry['loc'] ?? '');
-    $canonical = absolute_url(get_term_meta($term->term_id, '_uibms_seo_canonical', true));
-    if (!$loc || ($canonical && $canonical !== $loc)
-        || get_term_meta($term->term_id, '_uibms_seo_index', true) === 'noindex'
-        || get_term_meta($term->term_id, '_uibms_seo_sitemap_exclude', true) === '1'
-        || apply_filters('uibms_seo_known_redirect', false, $loc, $term)) {
+    if (!discovery_membership($term, $loc)) {
         $entry['_uibms_exclude'] = true;
     }
     return $entry;
 }
 
 function sitemap_home_entry(array $entry): array {
-    if (output_enabled() && using_native_extension() && apply_filters('uibms_seo_known_redirect', false, $entry['loc'] ?? '', null)) {
+    if (output_enabled() && using_native_extension() && !discovery_membership(null, $entry['loc'] ?? '')) {
+        $entry['_uibms_exclude'] = true;
+    }
+    return $entry;
+}
+
+function sitemap_user_entry(array $entry, \WP_User $user): array {
+    if (output_enabled() && using_native_extension() && !discovery_membership($user, $entry['loc'] ?? '')) {
         $entry['_uibms_exclude'] = true;
     }
     return $entry;
@@ -211,7 +210,7 @@ function install_sitemap_renderer(): void {
     // Replace only the exact core renderer, on sitemap requests only. Leave
     // third-party providers, rewrite rules, indexing and stylesheet handling intact.
     if (!output_enabled() || !get_option('blog_public') || empty(settings()['sitemap_enabled'])
-        || !in_array(get_query_var('sitemap'), ['posts', 'taxonomies'], true)) {
+        || !in_array(get_query_var('sitemap'), ['posts', 'taxonomies', 'users'], true)) {
         return;
     }
     $server = wp_sitemaps_get_server();
@@ -219,7 +218,7 @@ function install_sitemap_renderer(): void {
         return;
     }
     $provider = $server->registry->get_provider(get_query_var('sitemap'));
-    if (!$provider || !in_array(get_class($provider), ['WP_Sitemaps_Posts', 'WP_Sitemaps_Taxonomies'], true)) {
+    if (!$provider || !in_array(get_class($provider), ['WP_Sitemaps_Posts', 'WP_Sitemaps_Taxonomies', 'WP_Sitemaps_Users'], true)) {
         return;
     }
     require_once __DIR__ . '/sitemap-renderer.php';
@@ -259,6 +258,7 @@ function register_sitemap_hooks(): void {
     add_filter('wp_sitemaps_posts_entry', __NAMESPACE__ . '\sitemap_entry', 99, 3);
     add_filter('wp_sitemaps_taxonomies_entry', __NAMESPACE__ . '\sitemap_term_entry', 99, 4);
     add_filter('wp_sitemaps_posts_show_on_front_entry', __NAMESPACE__ . '\sitemap_home_entry', 99);
+    add_filter('wp_sitemaps_users_entry', __NAMESPACE__ . '\sitemap_user_entry', 99, 2);
     add_action('template_redirect', __NAMESPACE__ . '\install_sitemap_renderer', 9);
     add_action('template_redirect', __NAMESPACE__ . '\legacy_sitemap_alias', 20);
 }
