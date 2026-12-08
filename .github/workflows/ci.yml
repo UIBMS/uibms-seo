@@ -2,7 +2,7 @@ name: Release validation
 on:
   workflow_dispatch:
   push:
-    branches: [seo-04-release]
+    branches: [seo-04-release, seo-05-performance]
 permissions:
   contents: read
 jobs:
@@ -112,6 +112,26 @@ jobs:
           npm install --no-save --no-package-lock playwright
           npx playwright install --with-deps chromium
           node tests/browser.cjs
+      - name: Retrieve pre-optimization baseline
+        if: matrix.php == '8.3'
+        uses: actions/checkout@v4
+        with:
+          ref: ec7f31814919b548fc293e81d353c4520d80388b
+          path: benchmark-baseline
+      - name: Benchmark identical WordPress fixture with 10,000 posts
+        if: matrix.php == '8.3'
+        env:
+          BENCHMARK_POSTS: '10000'
+        run: |
+          wp eval-file tests/benchmark-seed.php --path="$WP_PATH"
+          python3 tests/benchmark.py
+      - name: Upload benchmark evidence
+        if: matrix.php == '8.3' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uibms-seo-performance
+          path: benchmark-results.json
+          if-no-files-found: ignore
       - name: Check PHP errors
         if: always()
         run: |

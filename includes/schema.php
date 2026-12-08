@@ -8,47 +8,53 @@ defined('ABSPATH') || exit;
 function schema_registry(bool $labels = true): array {
     static $raw = null;
     if ($raw === null) {
-    $pages = 'General pages';
-    $editorial = 'Editorial';
-    $business = 'Business & people';
-    $commerce = 'Commerce';
-    $technology = 'Technology & publications';
-    $registry = [];
-    foreach (['WebPage', 'AboutPage', 'ContactPage', 'CollectionPage'] as $type) {
-        $registry[$type] = ['group' => $pages, 'kind' => 'page', 'fields' => []];
-    }
-    foreach (['Article', 'BlogPosting', 'NewsArticle', 'TechArticle', 'ScholarlyArticle', 'Report'] as $type) {
-        $registry[$type] = ['group' => $editorial, 'kind' => 'article', 'fields' => []];
-    }
-    foreach ([
-        'Organization' => [$business, ['name', 'url']],
-        'Person' => [$business, ['name', 'url', 'job_title']],
-        'LocalBusiness' => [$business, ['name', 'url', 'telephone', 'address']],
-        'Corporation' => [$business, ['name', 'url']],
-        'Restaurant' => [$business, ['name', 'url', 'telephone', 'address']],
-        'Hotel' => [$business, ['name', 'url', 'telephone', 'address']],
-        'Store' => [$business, ['name', 'url', 'telephone', 'address']],
-        'Event' => ['Events', ['name', 'start_date', 'end_date', 'venue', 'address']],
-        'MusicEvent' => ['Events', ['name', 'start_date', 'end_date', 'venue', 'address']],
-        'Service' => [$commerce, ['name', 'service_type', 'area_served']],
-        'Product' => [$commerce, ['name', 'brand', 'sku']],
-        'SoftwareApplication' => [$technology, ['name', 'operating_system', 'application_category']],
-        'WebApplication' => [$technology, ['name', 'operating_system', 'application_category']],
-        'MobileApplication' => [$technology, ['name', 'operating_system', 'application_category']],
-        'Book' => [$technology, ['name', 'creator', 'isbn']],
-    ] as $type => [$group, $fields]) {
-        $registry[$type] = ['group' => $group, 'kind' => 'entity', 'fields' => $fields];
-    }
+        $pages = 'General pages';
+        $editorial = 'Editorial';
+        $business = 'Business & people';
+        $commerce = 'Commerce';
+        $technology = 'Technology & publications';
+        $registry = [];
+        foreach (['WebPage', 'AboutPage', 'ContactPage', 'CollectionPage'] as $type) {
+            $registry[$type] = ['group' => $pages, 'kind' => 'page', 'fields' => []];
+        }
+        foreach (['Article', 'BlogPosting', 'NewsArticle', 'TechArticle', 'ScholarlyArticle', 'Report'] as $type) {
+            $registry[$type] = ['group' => $editorial, 'kind' => 'article', 'fields' => []];
+        }
+        foreach ([
+            'Organization' => [$business, ['name', 'url']],
+            'Person' => [$business, ['name', 'url', 'job_title']],
+            'LocalBusiness' => [$business, ['name', 'url', 'telephone', 'address']],
+            'Corporation' => [$business, ['name', 'url']],
+            'Restaurant' => [$business, ['name', 'url', 'telephone', 'address']],
+            'Hotel' => [$business, ['name', 'url', 'telephone', 'address']],
+            'Store' => [$business, ['name', 'url', 'telephone', 'address']],
+            'Event' => ['Events', ['name', 'start_date', 'end_date', 'venue', 'address']],
+            'MusicEvent' => ['Events', ['name', 'start_date', 'end_date', 'venue', 'address']],
+            'Service' => [$commerce, ['name', 'service_type', 'area_served']],
+            'Product' => [$commerce, ['name', 'brand', 'sku']],
+            'SoftwareApplication' => [$technology, ['name', 'operating_system', 'application_category']],
+            'WebApplication' => [$technology, ['name', 'operating_system', 'application_category']],
+            'MobileApplication' => [$technology, ['name', 'operating_system', 'application_category']],
+            'Book' => [$technology, ['name', 'creator', 'isbn']],
+        ] as $type => [$group, $fields]) {
+            $registry[$type] = ['group' => $group, 'kind' => 'entity', 'fields' => $fields];
+        }
         $raw = $registry;
     }
     if (!$labels) {
         return $raw;
     }
     $registry = $raw;
-    $groups = [];
+    $groups = [
+        'General pages' => __('General pages', 'uibms-seo'),
+        'Editorial' => __('Editorial', 'uibms-seo'),
+        'Business & people' => __('Business & people', 'uibms-seo'),
+        'Commerce' => __('Commerce', 'uibms-seo'),
+        'Technology & publications' => __('Technology & publications', 'uibms-seo'),
+        'Events' => __('Events', 'uibms-seo'),
+    ];
     foreach ($registry as &$entry) {
-        $group = $entry['group'];
-        $entry['group'] = $groups[$group] ??= __($group, 'uibms-seo');
+        $entry['group'] = $groups[$entry['group']] ?? $entry['group'];
     }
     unset($entry);
     return $registry;
@@ -77,8 +83,26 @@ function schema_properties(bool $labels = true): array {
         return $raw;
     }
     $properties = $raw;
-    foreach ($properties as &$property) {
-        $property['label'] = __($property['label'], 'uibms-seo');
+    $translated = [
+        'name' => __('Entity name', 'uibms-seo'),
+        'url' => __('Entity website', 'uibms-seo'),
+        'job_title' => __('Job title', 'uibms-seo'),
+        'telephone' => __('Public telephone', 'uibms-seo'),
+        'address' => __('Public address', 'uibms-seo'),
+        'service_type' => __('Service type', 'uibms-seo'),
+        'area_served' => __('Service area', 'uibms-seo'),
+        'brand' => __('Brand', 'uibms-seo'),
+        'sku' => __('SKU', 'uibms-seo'),
+        'operating_system' => __('Operating system', 'uibms-seo'),
+        'application_category' => __('Application category', 'uibms-seo'),
+        'creator' => __('Author (person) name', 'uibms-seo'),
+        'start_date' => __('Start date (YYYY-MM-DD or ISO 8601 with timezone)', 'uibms-seo'),
+        'end_date' => __('End date (YYYY-MM-DD or ISO 8601 with timezone)', 'uibms-seo'),
+        'venue' => __('Public venue name', 'uibms-seo'),
+        'isbn' => __('ISBN', 'uibms-seo'),
+    ];
+    foreach ($properties as $key => &$property) {
+        $property['label'] = $translated[$key] ?? $property['label'];
     }
     unset($property);
     return $properties;
