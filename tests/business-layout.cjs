@@ -173,8 +173,13 @@ const axe = require('axe-core');
         await audit('Service-area business');
         await identity.selectOption('Organization');
         await save();
-        await visible('[data-uibms-business-row="both"]', false);
-        check(await identity.inputValue()==='Organization', 'Nonbusiness identity remains native and hides business settings');
+        await page.waitForFunction(() => {
+            const rows = [...document.querySelectorAll('[data-uibms-business-row="both"]')];
+            return rows.length > 0 && rows.every(row => row.hidden
+                && row.getClientRects().length === 0
+                && [...row.querySelectorAll('input, select, textarea, button')].every(control => control.disabled));
+        });
+        check(await identity.inputValue()==='Organization', 'Nonbusiness identity remains native and hides and disables all business settings');
         // The importer remains outside the settings form; keyboard and
         // real read-only scan continue working with the shared layout.
         const migration = page.locator('[data-uibms-migration]');
