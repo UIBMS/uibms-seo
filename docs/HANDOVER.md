@@ -1,7 +1,7 @@
 # Handover
 
 ## Current state
-SEO-00 foundation v0.0.1 merged into main (PR #1). Bootstrap only; no frontend SEO output changes. All twelve foundational decisions are now owner-approved (2026-12-08). SEO-01 development implementation v0.0.2 merged into main (PR #2; merge commit b879cae25d713cacac3eb48aed2db4d8c77236b9). SEO-02 development v0.0.3 prepared on seo-02-sitemaps-schema; pending merge status reconciliation. No CI, WordPress runtime/browser validation, generated ZIP artifact or demo deployment performed. Proposed minimums remain WordPress 6.4 and PHP 8.1; modern supported versions prioritized.
+SEO-00 foundation v0.0.1 merged into main (PR #1). Bootstrap only; no frontend SEO output changes. All twelve foundational decisions are now owner-approved (2026-12-08). SEO-01 development implementation v0.0.2 merged into main (PR #2; merge commit b879cae25d713cacac3eb48aed2db4d8c77236b9). SEO-02 development v0.0.3 merged into main (PR #3; merge commit 1041957e274418526e1900cf9a676e1637553c75). No CI, WordPress runtime/browser validation, generated ZIP artifact or demo deployment performed. Proposed minimums remain WordPress 6.4 and PHP 8.1; modern supported versions prioritized.
 
 ## Authoritative documents
 - [DECISIONS.md](DECISIONS.md): all 12 approved foundational decisions, including native UI, automatic metadata, advisory character guidance, social sharing, expandable schema registry, native sitemaps and custom post type discovery, crawler controls and essential migration.
