@@ -21,6 +21,7 @@ function defaults(): array {
         'identity_type' => '',
         'identity_name' => '',
         'identity_image' => 0,
+        'business' => [],
         'verification' => [],
         'crawler_categories' => ['traditional' => 'allow', 'ai_search' => 'allow', 'training' => 'inherit'],
         'crawler_overrides' => [],

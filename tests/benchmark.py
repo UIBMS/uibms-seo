@@ -1,4 +1,4 @@
-"""Measure an identical disposable WordPress site: disabled, rc.1, rc.4."""
+"""Measure an identical disposable WordPress site: disabled, rc.1, rc.5."""
 import base64
 import json
 import os
@@ -137,11 +137,11 @@ try:
     wp("plugin", "deactivate", "uibms-seo")
     install(workspace)
     wp("plugin", "activate", "uibms-seo")
-    results["rc.4"] = measure("rc.4")
-    old, new = results["rc.1"]["post"], results["rc.4"]["post"]
+    results["rc.5"] = measure("rc.5")
+    old, new = results["rc.1"]["post"], results["rc.5"]["post"]
     assert new["source_bytes"] < old["source_bytes"], "Frontend PHP loading did not decrease"
     forbidden = {"includes/admin.php", "includes/migration.php", "includes/settings-seo02.php",
-                 "includes/settings-seo03.php", "includes/indexnow.php", "includes/discovery.php", "includes/crawlers.php"}
+                 "includes/settings-seo03.php", "includes/indexnow.php", "includes/discovery.php", "includes/crawlers.php", "includes/business.php", "includes/settings-seo08.php"}
     assert not forbidden.intersection(new["included_files"]), "Optional module loaded on ordinary public post"
     print("PASS: optional modules absent and public PHP source footprint reduced", flush=True)
     print("BENCHMARK_SOURCE_REDUCTION_PERCENT", round((1 - new["source_bytes"] / old["source_bytes"]) * 100, 2), flush=True)

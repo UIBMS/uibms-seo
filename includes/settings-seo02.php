@@ -24,7 +24,7 @@ function sanitize_seo02_settings(array $input, array $result): array {
         }
     }
     if (array_key_exists('identity_type', $input)) {
-        $result['identity_type'] = in_array($input['identity_type'], ['Organization', 'Person'], true) ? $input['identity_type'] : '';
+        $result['identity_type'] = in_array($input['identity_type'], ['Organization', 'Person', 'LocalBusiness', 'ServiceAreaBusiness'], true) ? $input['identity_type'] : '';
     }
     if (array_key_exists('identity_name', $input)) {
         $result['identity_name'] = sanitize_value('text', $input['identity_name']);
@@ -32,6 +32,16 @@ function sanitize_seo02_settings(array $input, array $result): array {
     if (array_key_exists('identity_image', $input)) {
         $result['identity_image'] = sanitize_value('image', $input['identity_image']);
     }
+    if (in_array($result['identity_type'], ['LocalBusiness', 'ServiceAreaBusiness'], true)) {
+        require_once __DIR__ . '/business.php';
+        $result['business'] = sanitize_business_settings($input['business'] ?? $result['business'] ?? [], $result['identity_type']);
+        if (!business_ready($result['identity_type'], $result['business'])) {
+            add_settings_error(SETTINGS_KEY, 'uibms_business_incomplete',
+                __('Business details saved but not published. Confirm the public information and complete the required address or service areas.', 'uibms-seo'), 'warning');
+        }
+    }
+    // When another identity mode is selected, keep previously configured
+    // business settings dormant rather than deleting them on unrelated saves.
     if (array_key_exists('verification', $input)) {
         $result['verification'] = [];
         foreach (verification_providers() as $key => $name) {
@@ -79,7 +89,9 @@ function seo02_settings_sections(array $options): void {
             <tr><th scope="row"><label for="uibms_identity_type"><?php esc_html_e('Website represents', 'uibms-seo'); ?></label></th><td>
                 <select id="uibms_identity_type" name="uibms_seo_settings[identity_type]">
                     <option value=""><?php esc_html_e('Website only (automatic)', 'uibms-seo'); ?></option>
-                    <?php foreach (['Organization' => __('Organization', 'uibms-seo'), 'Person' => __('Person', 'uibms-seo')] as $value => $label) : ?>
+                    <?php foreach (['Organization' => __('Organization', 'uibms-seo'), 'Person' => __('Person', 'uibms-seo'),
+                        'LocalBusiness' => __('Local business (public premises)', 'uibms-seo'),
+                        'ServiceAreaBusiness' => __('Service-area business (no public premises)', 'uibms-seo')] as $value => $label) : ?>
                         <option value="<?php echo esc_attr($value); ?>" <?php selected($options['identity_type'], $value); ?>><?php echo esc_html($label); ?></option>
                     <?php endforeach; ?>
                 </select>
@@ -90,6 +102,7 @@ function seo02_settings_sections(array $options): void {
             <tr><th scope="row"><?php esc_html_e('Logo or portrait', 'uibms-seo'); ?></th><td>
                 <?php image_control('uibms_seo_settings[identity_image]', (int) $options['identity_image']); ?>
             </td></tr>
+            <?php require_once __DIR__ . '/settings-seo08.php'; business_settings_rows($options); ?>
             <?php foreach (public_types() as $name => $type) : ?>
                 <tr><th scope="row"><label for="uibms_schema_<?php echo esc_attr($name); ?>"><?php echo esc_html($type->labels->name); ?></label></th>
                     <td><select id="uibms_schema_<?php echo esc_attr($name); ?>" name="uibms_seo_settings[schema_defaults][<?php echo esc_attr($name); ?>]">

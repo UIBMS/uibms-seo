@@ -5,6 +5,28 @@
     const t = (text) => __(text, 'uibms-seo');
 
     function init() {
+        const identity = document.querySelector('#uibms_identity_type');
+        if (identity) {
+            const updateBusiness = () => {
+                const mode = identity.value;
+                document.querySelectorAll('[data-uibms-business-row]').forEach((row) => {
+                    const scope = row.dataset.uibmsBusinessRow;
+                    const local = mode === 'LocalBusiness', service = mode === 'ServiceAreaBusiness';
+                    const visible = (scope === 'both' && (local || service)) || (scope === 'local' && local) || (scope === 'service' && service);
+                    row.hidden = !visible;
+                    row.classList.toggle('hidden', !visible);
+                });
+            };
+            identity.addEventListener('change', updateBusiness);
+            updateBusiness();
+            document.querySelectorAll('[data-uibms-business-hours]').forEach((day) => {
+                const mode = day.querySelector('[data-uibms-hours-mode]');
+                const intervals = day.querySelector('[data-uibms-hours-intervals]');
+                const update = () => { intervals.hidden = mode.value !== 'open'; };
+                mode.addEventListener('change', update);
+                update();
+            });
+        }
         document.querySelectorAll('[data-uibms-schema]').forEach((panel) => {
             const select = panel.querySelector('[data-uibms-schema-type]');
             const search = panel.querySelector('[data-uibms-schema-search]');
