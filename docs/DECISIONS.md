@@ -52,6 +52,18 @@ Record owner-approved decisions here before implementation. Unapproved details r
 - Counts are advisory, not ranking signals or fixed search-engine limits. Never block saving, forcibly truncate metadata, penalize concise descriptive text, or calculate an overall SEO score.
 - Preserve native WordPress visual components and accessibility. Rendered text width estimation may be considered later, particularly for multilingual sites; not required for initial implementation.
 
+## Decision 06 — Social media metadata
+
+**Status:** Approved by owner, 2026-12-08 (Option C).
+
+- Automatically generate Open Graph and Twitter Card metadata for applicable public content.
+- Use one shared social configuration across supported platforms; no platform-specific settings panels.
+- Inherit the resolved SEO title and description unless the user supplies individual social overrides.
+- Social image resolution: explicit per-content social image, then WordPress featured image, then configured global fallback. Omit image metadata if no suitable accessible image exists.
+- Use native WordPress Media Library selection; recommend 1200 × 630 pixels as guidance, not a mandatory size.
+- Put social controls in a collapsed Social sharing section within the native SEO panel. Allow returning overrides to inherited values.
+- No social account connections, SDKs, tracking scripts or external requests. Preserve single metadata ownership and privacy rules.
+
 ## Next decision
 
-Decision 06 — Social media metadata (pending owner approval).
+Decision 07 — Structured data configuration (pending owner approval).
