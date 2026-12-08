@@ -1,6 +1,7 @@
 const { chromium } = require('playwright');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
+const axe = require('axe-core');
 
 (async () => {
     const fixture = JSON.parse(fs.readFileSync(process.env.FIXTURE_FILE, 'utf8'));
@@ -9,7 +10,34 @@ const assert = require('node:assert/strict');
     page.on('pageerror', error => console.error('Browser page error:', error.message));
     page.on('console', message => { if (message.type() === 'error') console.error('Browser console:', message.text().slice(0, 1000)); });
     page.on('response', response => { if (response.status() >= 400 && /wp-json|rest_route|uibms-seo/.test(response.url())) console.error('Editor HTTP:', response.status(), response.url()); });
+    const audit = async (selector, label) => {
+        await page.addScriptTag({ content: axe.source });
+        const violations = await page.evaluate(async (selector) => {
+            const results = await axe.run({ include: [[selector]] }, {
+                runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }
+            });
+            return results.violations.map(v => ({ id: v.id, impact: v.impact, nodes: v.nodes.map(n => n.target) }));
+        }, selector);
+        assert.deepEqual(violations, [], label + ' scoped axe AA violations: ' + JSON.stringify(violations));
+        console.log('PASS: ' + label + ' automated WCAG AA rules (scoped, not complete conformance)');
+    };
     try {
+        const anon = await browser.newContext();
+        const anonymous = await anon.request.post(fixture.base + 'wp-json/uibms-seo/v1/preview/' + fixture.post_id, { data: { text_only: true } });
+        assert.ok([401,403].includes(anonymous.status()), 'Anonymous REST preview denied');
+        const noAjax = await anon.request.post(fixture.base + 'wp-admin/admin-ajax.php', { form: { action: 'uibms_seo_migration', command: 'scan_start' } });
+        assert.ok([400,401,403].includes(noAjax.status()), 'Anonymous migration denied');
+        await anon.close();
+        const subscriber = await browser.newPage();
+        await subscriber.goto(fixture.base + 'wp-login.php');
+        await subscriber.locator('#user_login').fill('seo_fixture_subscriber');
+        await subscriber.locator('#user_pass').fill('fixture-only-subscriber-123');
+        await subscriber.locator('#wp-submit').click();
+        await subscriber.waitForURL(/wp-admin/);
+        const noCapability = await subscriber.request.post(fixture.base + 'wp-admin/admin-ajax.php', { form: { action: 'uibms_seo_migration', command: 'scan_start' } });
+        assert.equal(noCapability.status(), 403, 'Subscriber migration denied before nonce');
+        await subscriber.close();
+        console.log('PASS: real anonymous and subscriber endpoint authorization');
         await page.goto(fixture.base + 'wp-login.php');
         await page.locator('#user_login').fill('seo_admin');
         await page.locator('#user_pass').fill('fixture-only-password-123');
@@ -18,7 +46,14 @@ const assert = require('node:assert/strict');
         await page.goto(fixture.base + 'wp-admin/options-general.php?page=uibms-seo');
         await page.getByRole('heading', { name: 'SEO Settings' }).waitFor();
         assert.equal(await page.locator('#adminmenu > li.toplevel_page_uibms-seo').count(), 0);
-        await page.locator('[data-uibms-migration] summary').click();
+        const badNonce = await page.request.post(fixture.base + 'wp-admin/admin-ajax.php', { form: { action: 'uibms_seo_migration', command: 'scan_start', nonce: 'invalid' } });
+        assert.equal(badNonce.status(), 403, 'Administrator migration requires nonce');
+        await page.locator('[data-uibms-migration] summary').focus();
+        await page.keyboard.press('Enter');
+        assert.equal(await page.locator('[data-uibms-migration]').evaluate(el => el.open), true, 'Keyboard opens migration details');
+        await page.keyboard.press('Tab');
+        assert.equal(await page.locator('[data-uibms-scan]').evaluate(el => el === document.activeElement), true, 'Keyboard reaches scan button');
+        console.log('PASS: migration keyboard access and authenticated nonce rejection');
         await page.getByRole('button', { name: 'Scan Rank Math data' }).click();
         await page.waitForFunction(() => document.querySelector('[data-uibms-migration-status]')?.textContent.includes('Read-only scan complete'), null, { timeout: 60000 });
         assert.equal(await page.locator('[data-uibms-import]').isDisabled(), true);
@@ -38,6 +73,11 @@ const assert = require('node:assert/strict');
         assert.equal(await identity.inputValue(), 'Organization');
         await identity.selectOption('LocalBusiness');
         await page.locator('#uibms_business_address_streetAddress').waitFor();
+        // Expand every native form section and custom hours to audit labels,
+        // associations, contrast and focusability of the actual controls.
+        await page.locator('form[action="options.php"] details').evaluateAll(nodes => nodes.forEach(node => { node.open = true; }));
+        await page.locator('#uibms_hours_Monday').selectOption('open');
+        await audit('form[action="options.php"]', 'native SEO settings with local identity');
         await page.locator('#uibms_identity_name').fill('Fixture browser business');
         await page.locator('#uibms_business_confirmed').check();
         await page.locator('#uibms_business_type').selectOption('Restaurant');
@@ -66,6 +106,8 @@ const assert = require('node:assert/strict');
         await page.goto(fixture.base + 'wp-admin/post.php?post=' + fixture.post_id + '&action=edit&seo_classic=1');
         await page.locator('[data-uibms-classic]').waitFor();
         assert.equal(await page.locator('#_uibms_seo_title').inputValue(), 'Fixture custom title');
+        await page.locator('[data-uibms-classic] details').evaluateAll(nodes => nodes.forEach(node => { node.open = true; }));
+        await audit('[data-uibms-classic]', 'Classic Editor SEO controls');
         console.log('PASS: classic fallback');
         await page.goto(fixture.base + 'wp-admin/post.php?post=' + fixture.post_id + '&action=edit');
         await page.waitForFunction(() => window.wp?.data?.select('core/editor')?.getCurrentPostId?.(), null, { timeout: 60000 });
@@ -114,6 +156,7 @@ const assert = require('node:assert/strict');
         assert.equal(await field.inputValue(), 'Fixture custom title');
         await field.fill('Fixture updated title');
         await page.waitForFunction(() => wp.data.select('core/editor').getEditedPostAttribute('meta')._uibms_seo_title === 'Fixture updated title');
+        await audit('.uibms-seo-document-panel', 'Gutenberg SEO controls');
         console.log('PASS: native Gutenberg document SEO panel and metadata editing');
     } catch (error) {
         console.error('Current page:', page.url());

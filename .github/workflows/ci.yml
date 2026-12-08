@@ -116,7 +116,7 @@ jobs:
       - name: Native editor and settings browser checks
         if: matrix.php == '8.3'
         run: |
-          npm install --no-save --no-package-lock playwright
+          npm install --no-save --no-package-lock playwright axe-core
           npx playwright install --with-deps chromium
           node tests/browser.cjs
       - name: Retrieve pre-optimization baseline
@@ -138,6 +138,27 @@ jobs:
         with:
           name: uibms-seo-performance
           path: benchmark-results.json
+          if-no-files-found: ignore
+      - name: Large native sitemap and migration fixture
+        if: matrix.php == '8.3'
+        env:
+          BENCHMARK_POSTS: '100000'
+        run: |
+          # Existing 10K benchmark seed is replaced on this disposable site.
+          wp eval-file tests/scale-reset.php --path="$WP_PATH"
+          wp eval-file tests/benchmark-seed.php --path="$WP_PATH"
+          wp eval-file tests/fixture-scale.php --path="$WP_PATH"
+          php -d opcache.enable_cli=1 -d opcache.enable=1 -S 127.0.0.1:8080 -t "$WP_PATH" "$GITHUB_WORKSPACE/tests/router.php" > "$RUNNER_TEMP/seo-scale-http.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/seo-scale-http.pid"
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/ >/dev/null && break; sleep 1; done
+          python3 tests/scale-http.py
+          kill "$(cat "$RUNNER_TEMP/seo-scale-http.pid")" || true
+      - name: Upload scale evidence
+        if: matrix.php == '8.3' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uibms-seo-scale
+          path: scale-results.json
           if-no-files-found: ignore
       - name: Check PHP errors
         if: always()

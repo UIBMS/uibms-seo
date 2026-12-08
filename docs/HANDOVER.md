@@ -111,3 +111,5 @@ Manual CI at major milestones and stable releases, not routine development batch
 - Candidate remains rc.6 pending applicable SEO-001/002/003 evidence, deployment/ownership checks and remaining third-party cases. No public deployment, indexing notification or stable tag.
 
 - Expanded actual HTTP schema catalogue tests, JSON-LD script escaping, unsafe canonical rejection, role and nonce checks, read-only authorized REST previews, overnight hours contradiction, IndexNow retry/Retry-After/permanent errors/retired URLs/private downgrade/old worker token and key-generation races. All evidence pending exact-head CI.
+
+- Expanded Chromium tests for actual anonymous/subscriber HTTP permissions, invalid admin migration nonce, keyboard details/scan access and scoped axe WCAG AA rules (settings, Classic and Gutenberg). Added disposable 100K post + 500 unique native image sitemap sample and 1,200-record source migration/repeated import, bounded cursor and source preservation. OPcache-enabled CLI HTTP sample is not a production PHP-FPM/persistent-cache benchmark. New tests are pending CI; no stable certification.
