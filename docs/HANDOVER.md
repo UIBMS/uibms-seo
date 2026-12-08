@@ -87,3 +87,5 @@ Manual CI at major milestones and stable releases, not routine development batch
 
 ## SEO-07 development checkpoint
 - v0.1.0-rc.4, branch seo-07-automatic-media. Refines generated content excerpts (manual fields untouched), bounded native image selection favoring representative resolution and actual in-content alt, connects public primary ImageObject and article author/language, adds MIME and correct article social context. Optional native video code loads only on qualifying singular content; requires verified native file/poster and reliable publication date, excludes autoplay/background/missing facts. No new settings, assets, external services or tables. Await regression validation; local SEO identity remains SEO-08.
+
+- SEO-07 validation fixtures cover genuine native PNG/MP4 media, image quality/priority, social vs content identity, direct hidden/private media, bounded generated descriptions and preserved manual/native excerpts, schema opt-out and negative video eligibility. Video first-publication proof is intentionally narrow; no arbitrary external embeds or inferred dates. See SEO-07-ACCEPTANCE.md. Full stable release gates remain pending.

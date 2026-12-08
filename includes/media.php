@@ -28,7 +28,7 @@ function native_video_publication(\WP_Post $video, \WP_Post $page): string {
         return '';
     }
     $valid = schema_date($value);
-    return $valid && strtotime($valid) <= time() ? $valid : '';
+    return $valid && str_contains($valid, 'T') && strtotime($valid) <= time() ? $valid : '';
 }
 
 // Media file references cannot contain access tokens, fragments or

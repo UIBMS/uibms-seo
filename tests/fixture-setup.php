@@ -52,6 +52,74 @@ wp_update_attachment_metadata($attachment, ['width' => 1, 'height' => 1, 'file' 
 $attachment_url = wp_get_attachment_url($attachment);
 wp_update_post(['ID' => $image_post, 'post_content' => '<p>Image fixture.</p><img class="wp-image-' . $attachment . '" src="' . esc_url($attachment_url) . '" alt="Actual content image">']);
 $bad_image_post = seo_fixture_post('fixture-mismatched-image', ['post_content' => '<img class="wp-image-' . $attachment . '" src="https://example.com/unrelated.png">']);
+
+// Real PNG files of known dimensions, without an image-library dependency.
+function seo_fixture_png(int $width, int $height): string {
+    $chunk = static fn($type, $bytes) => pack('N', strlen($bytes)) . $type . $bytes . pack('N', crc32($type . $bytes));
+    $row = "\0" . str_repeat("\x80", $width);
+    return "\x89PNG\r\n\x1a\n" . $chunk('IHDR', pack('NNCCCCC', $width, $height, 8, 0, 0, 0, 0))
+        . $chunk('IDAT', gzcompress(str_repeat($row, $height))) . $chunk('IEND', '');
+}
+function seo_fixture_image(int $parent, string $filename, int $width, int $height): array {
+    $upload = wp_upload_bits($filename, null, seo_fixture_png($width, $height));
+    seo_assert(empty($upload['error']), 'Created genuine PNG ' . $filename);
+    $id = wp_insert_attachment(['post_title' => $filename, 'post_mime_type' => 'image/png', 'post_status' => 'inherit'], $upload['file'], $parent, true);
+    seo_assert(!is_wp_error($id), 'Registered image ' . $filename);
+    wp_update_attachment_metadata($id, ['width' => $width, 'height' => $height, 'file' => _wp_relative_upload_path($upload['file']), 'sizes' => []]);
+    return [(int) $id, wp_get_attachment_url($id)];
+}
+$quality = seo_fixture_post('fixture-image-quality');
+[$large_id, $large_url] = seo_fixture_image($quality, 'fixture-representative.png', 600, 400);
+[$hidden_id, $hidden_url] = seo_fixture_image($quality, 'fixture-hidden.png', 800, 600);
+$private_parent = seo_fixture_post('fixture-private-image-parent', ['post_status' => 'private']);
+[$private_image_id, $private_image_url] = seo_fixture_image($private_parent, 'fixture-private-image.png', 800, 600);
+update_post_meta($large_id, '_wp_attachment_image_alt', 'Stored Media Library alt');
+$small_markup = '<img class="wp-image-' . $attachment . '" src="' . esc_url($attachment_url) . '" alt="Small image">';
+$large_markup = '<img class="wp-image-' . $large_id . '" src="' . esc_url($large_url) . '" alt="Visible representative image">';
+$hidden_markup = '<img hidden class="wp-image-' . $hidden_id . '" src="' . esc_url($hidden_url) . '">';
+$private_markup = '<img class="wp-image-' . $private_image_id . '" src="' . esc_url($private_image_url) . '">';
+wp_update_post(['ID' => $quality, 'post_content' => $small_markup . $hidden_markup . $private_markup . $large_markup]);
+$explicit = seo_fixture_post('fixture-social-image-override', ['post_content' => $large_markup]);
+update_post_meta($explicit, '_uibms_seo_social_image', $attachment);
+$featured = seo_fixture_post('fixture-featured-image-priority', ['post_content' => $large_markup]);
+update_post_meta($featured, '_thumbnail_id', $attachment);
+$only_social = seo_fixture_post('fixture-only-social-image', ['post_type' => 'page']);
+update_post_meta($only_social, '_uibms_seo_social_image', $large_id);
+$decorative = seo_fixture_post('fixture-decorative-image', ['post_content' => $hidden_markup . $private_markup]);
+$short_desc = seo_fixture_post('fixture-generated-description', ['post_content' => '<p>' . str_repeat('Meaningful descriptive article content provides useful information. ', 15) . '</p>']);
+$long_description = str_repeat('Manual description must remain intact. ', 12);
+$manual_desc = seo_fixture_post('fixture-manual-description');
+update_post_meta($manual_desc, '_uibms_seo_description', trim($long_description));
+$native_excerpt = seo_fixture_post('fixture-native-excerpt', ['post_excerpt' => trim($long_description)]);
+$no_schema = seo_fixture_post('fixture-schema-disabled', ['post_content' => $large_markup]);
+update_post_meta($no_schema, '_uibms_seo_schema_type', 'none');
+
+$video_post = seo_fixture_post('fixture-native-video');
+$video_upload = wp_upload_bits('fixture-native-video.mp4', null, base64_decode('AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAN1bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAqB0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAABAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAQAAABAAAAAAIYbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAKABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABw21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAYNzdGJsAAAAv3N0c2QAAAAAAAAAAQAAAK9hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAQABIAAAASAAAAAAAAAABFUxhdmM2MS4xOS4xMDEgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAANWF2Y0MBZAAK/+EAGGdkAAqs2UQmwEQAAAMABAAAAwAoPEiWWAEABmjr48siwP34+AAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAAYQAAAAAAAAAAYc3R0cwAAAAAAAAABAAAABQAACAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAADhjdHRzAAAAAAAAAAUAAAABAAAQAAAAAAEAACgAAAAAAQAAEAAAAAABAAAAAAAAAAEAAAgAAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAAFAAAAAQAAAChzdHN6AAAAAAAAAAAAAAAFAAAC1gAAAA4AAAAMAAAADAAAAAwAAAAUc3RjbwAAAAAAAAABAAADpQAAAGF1ZHRhAAAAWW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALGlsc3QAAAAkqXRvbwAAABxkYXRhAAAAAQAAAABMYXZmNjEuNy4xMDMAAAAIZnJlZQAAAxBtZGF0AAACrQYF//+p3EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NCByMzEwOCAzMWUxOWY5IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyMyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTEgcmVmPTMgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MzoweDExMyBtZT1oZXggc3VibWU9NyBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0xIG1lX3JhbmdlPTE2IGNocm9tYV9tZT0xIHRyZWxsaXM9MSA4eDhkY3Q9MSBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0tMiB0aHJlYWRzPTIgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0zIGJfcHlyYW1pZD0yIGJfYWRhcHQ9MSBiX2JpYXM9MCBkaXJlY3Q9MSB3ZWlnaHRiPTEgb3Blbl9nb3A9MCB3ZWlnaHRwPTIga2V5aW50PTI1MCBrZXlpbnRfbWluPTUgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD00MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAhZYiEABL//vet34FNwys1a7pXOLSVreQDky2wRNRWni73AAAACkGaJGxD//6pnTQAAAAIQZ5CeIIfAscAAAAIAZ5hdEP/BMQAAAAIAZ5jakP/BMU='));
+seo_assert(empty($video_upload['error']), 'Created genuine native MP4 fixture');
+$video_id = wp_insert_attachment(['post_title' => 'Fixture playable video', 'post_mime_type' => 'video/mp4', 'post_status' => 'inherit'], $video_upload['file'], $video_post, true);
+seo_assert(!is_wp_error($video_id), 'Registered native video attachment');
+wp_update_attachment_metadata($video_id, ['width' => 64, 'height' => 64, 'length' => 1, 'file' => _wp_relative_upload_path($video_upload['file'])]);
+$video_file = wp_get_attachment_url($video_id);
+update_post_meta($video_id, '_thumbnail_id', $large_id);
+$make_video = static fn($attributes, $poster = '', $src = '') => '<!-- wp:video {"id":' . $video_id . '} --><figure class="wp-block-video"><video ' . $attributes . ($poster !== '' ? ' poster="' . esc_url($poster) . '"' : '') . ' src="' . esc_url($src ?: $video_file) . '"></video></figure><!-- /wp:video -->';
+wp_update_post(['ID' => $video_post, 'post_content' => $make_video('controls', $large_url)]);
+// Establish known native first-publication evidence on this disposable
+// fixture (the actual video is directly attached and precedes publication).
+global $wpdb;
+$published = '2026-01-02 12:00:00';
+$uploaded = '2026-01-02 11:00:00';
+$wpdb->update($wpdb->posts, ['post_date' => $published, 'post_date_gmt' => $published, 'post_modified' => $published, 'post_modified_gmt' => $published], ['ID' => $video_post]);
+$wpdb->update($wpdb->posts, ['post_date' => $uploaded, 'post_date_gmt' => $uploaded], ['ID' => $video_id]);
+clean_post_cache($video_post);
+clean_post_cache($video_id);
+$video_background = seo_fixture_post('fixture-background-video', ['post_content' => $make_video('controls autoplay muted loop', $large_url)]);
+$video_unknown = seo_fixture_post('fixture-video-unknown-date', ['post_content' => $make_video('controls', $large_url)]);
+$video_no_poster = seo_fixture_post('fixture-video-missing-poster', ['post_content' => $make_video('controls')]);
+$video_wrong_src = seo_fixture_post('fixture-video-wrong-source', ['post_content' => $make_video('controls', $large_url, 'https://example.com/unrelated.mp4')]);
+$video_hidden = seo_fixture_post('fixture-hidden-video', ['post_content' => $make_video('controls hidden', $large_url)]);
+$video_multiple = seo_fixture_post('fixture-multiple-videos', ['post_content' => $make_video('controls', $large_url) . $make_video('controls', $large_url)]);
+
 $noindex = seo_fixture_post('fixture-noindex');
 update_post_meta($noindex, '_uibms_seo_index', 'noindex');
 update_post_meta($noindex, '_uibms_seo_follow', 'nofollow');
@@ -178,5 +246,14 @@ $fixture = [
     'author' => get_author_posts_url($author), 'year' => get_year_link((int) get_the_date('Y', $post)),
     'cpt_archive' => get_post_type_archive_link('seo_portfolio'),
     'post_id' => $post, 'term_id' => $tid, 'blog_id' => $blog, 'author_id' => $author,
+    'quality' => get_permalink($quality), 'large_image' => $large_url, 'hidden_image' => $hidden_url,
+    'private_image' => $private_image_url, 'explicit_image' => get_permalink($explicit), 'featured_image' => get_permalink($featured),
+    'only_social' => get_permalink($only_social), 'decorative' => get_permalink($decorative),
+    'short_desc' => get_permalink($short_desc), 'manual_desc' => get_permalink($manual_desc), 'native_excerpt' => get_permalink($native_excerpt),
+    'long_description' => trim($long_description), 'no_schema' => get_permalink($no_schema),
+    'video' => get_permalink($video_post), 'video_file' => $video_file, 'video_date' => '2026-01-02T12:00:00+00:00',
+    'video_background' => get_permalink($video_background), 'video_unknown' => get_permalink($video_unknown),
+    'video_no_poster' => get_permalink($video_no_poster), 'video_wrong_src' => get_permalink($video_wrong_src),
+    'video_hidden' => get_permalink($video_hidden), 'video_multiple' => get_permalink($video_multiple),
 ];
 file_put_contents(getenv('FIXTURE_FILE'), wp_json_encode($fixture));

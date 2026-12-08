@@ -136,8 +136,12 @@ function sitemap_image_urls(\WP_Post $post): array {
     }
     if (stripos($post->post_content, '<img') !== false && class_exists('\WP_HTML_Tag_Processor')) {
         // Stored static content only: no shortcode execution, HTTP probes or rendering.
-        $html = new \WP_HTML_Tag_Processor($post->post_content);
+        $html = new \WP_HTML_Tag_Processor(substr($post->post_content, 0, 262144));
+        $native_checks = 0;
         while (count($urls) < 20 && $html->next_tag('IMG')) {
+            if (hidden_media_tag($html) || in_array($html->get_attribute('role'), ['presentation', 'none'], true)) {
+                continue;
+            }
             $value = $html->get_attribute('src');
             if (!is_string($value)) {
                 continue;
@@ -150,9 +154,24 @@ function sitemap_image_urls(\WP_Post $post): array {
                 }
             }
             $url = absolute_url($value);
-            if ($url && strlen($url) <= 2048 && !in_array($url, $urls, true)) {
-                $urls[] = $url;
+            if (!$url || strlen($url) > 2048 || in_array($url, $urls, true)) {
+                continue;
             }
+            // Native IDs must refer to a public attachment actually matching
+            // this visible source. Keep generic static image URLs supported;
+            // never attempt to resolve arbitrary URLs to attachment IDs.
+            $classes = $html->get_attribute('class');
+            if (is_string($classes) && preg_match('/(?:^|\s)wp-image-(\d+)(?=\s|$)/', $classes, $match)) {
+                if (++$native_checks > 20) {
+                    continue;
+                }
+                $id = (int) $match[1];
+                $image = public_image($id);
+                if (!$image || !native_image_matches_src($id, $image['url'], $url)) {
+                    continue;
+                }
+            }
+            $urls[] = $url;
         }
     }
     return array_slice(array_values(array_unique(array_filter($urls, static fn($url) => strlen($url) <= 2048))), 0, 20);
