@@ -84,28 +84,33 @@
         }
 
         function payload() {
-            const data = { meta: {} };
+            const data = { meta: {}, text_only: true };
             metaFields.forEach((field) => {
                 const match = field.name.match(/^uibms_meta\[(.+)\]$/);
-                if (match && (field.type !== 'checkbox' || field.checked)) data.meta[match[1]] = match[1].endsWith('_social_image') ? Number(field.value) || 0 : field.value;
+                if (match && ['_uibms_seo_title', '_uibms_seo_description', '_uibms_seo_canonical'].includes(match[1])) data.meta[match[1]] = field.value;
             });
             const editor = wp.data && wp.data.select && wp.data.select('core/editor');
             if (editor && editor.getCurrentPostId && Number(editor.getCurrentPostId()) === id) {
-                ['title', 'content', 'excerpt', 'featured_media'].forEach((name) => {
+                ['title', 'excerpt'].forEach((name) => {
                     let value = editor.getEditedPostAttribute(name);
                     if (value && typeof value.raw === 'string') value = value.raw;
                     if (typeof value === 'string' || typeof value === 'number') data[name] = value;
                 });
+                if (root.dataset.uibmsPreviewContent !== '0' && !(typeof data.excerpt === 'string' && data.excerpt.trim() && !/[<&\[]/.test(data.excerpt))) {
+                    const content = editor.getEditedPostAttribute('content');
+                    data.content = typeof content === 'string' ? content : (content?.raw || '');
+                }
                 return data;
             }
-            [['title', 'title'], ['excerpt', 'excerpt'], ['content', 'content']].forEach(([name, elementId]) => {
+            [['title', 'title'], ['excerpt', 'excerpt']].forEach(([name, elementId]) => {
                 const field = document.getElementById(elementId);
                 if (field) data[name] = field.value;
             });
-            const tiny = window.tinymce && window.tinymce.get('content');
-            if (tiny && !tiny.isHidden()) data.content = tiny.getContent();
-            const featured = document.querySelector('#_thumbnail_id');
-            if (featured) data.featured_media = Number(featured.value) || 0;
+            if (root.dataset.uibmsPreviewContent !== '0' && !(typeof data.excerpt === 'string' && data.excerpt.trim() && !/[<&\[]/.test(data.excerpt))) {
+                const tiny = window.tinymce && window.tinymce.get('content');
+                const field = document.getElementById('content');
+                data.content = tiny && !tiny.isHidden() ? tiny.getContent() : (field ? field.value : undefined);
+            }
             return data;
         }
 
@@ -134,7 +139,7 @@
                     .catch(() => {
                         if (request === sequence) status.textContent = t('Preview and character guidance are temporarily unavailable. Metadata can still be saved.');
                     });
-            }, 350);
+            }, 800);
         }
 
         root.addEventListener('input', () => refresh(false));

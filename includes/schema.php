@@ -5,12 +5,14 @@ defined('ABSPATH') || exit;
 
 // Only registered, implemented types can be selected. A new type requires
 // a mapping, a contextual validator and a release fixture.
-function schema_registry(): array {
-    $pages = __('General pages', 'uibms-seo');
-    $editorial = __('Editorial', 'uibms-seo');
-    $business = __('Business & people', 'uibms-seo');
-    $commerce = __('Commerce', 'uibms-seo');
-    $technology = __('Technology & publications', 'uibms-seo');
+function schema_registry(bool $labels = true): array {
+    static $raw = null;
+    if ($raw === null) {
+    $pages = 'General pages';
+    $editorial = 'Editorial';
+    $business = 'Business & people';
+    $commerce = 'Commerce';
+    $technology = 'Technology & publications';
     $registry = [];
     foreach (['WebPage', 'AboutPage', 'ContactPage', 'CollectionPage'] as $type) {
         $registry[$type] = ['group' => $pages, 'kind' => 'page', 'fields' => []];
@@ -26,8 +28,8 @@ function schema_registry(): array {
         'Restaurant' => [$business, ['name', 'url', 'telephone', 'address']],
         'Hotel' => [$business, ['name', 'url', 'telephone', 'address']],
         'Store' => [$business, ['name', 'url', 'telephone', 'address']],
-        'Event' => [__('Events', 'uibms-seo'), ['name', 'start_date', 'end_date', 'venue', 'address']],
-        'MusicEvent' => [__('Events', 'uibms-seo'), ['name', 'start_date', 'end_date', 'venue', 'address']],
+        'Event' => ['Events', ['name', 'start_date', 'end_date', 'venue', 'address']],
+        'MusicEvent' => ['Events', ['name', 'start_date', 'end_date', 'venue', 'address']],
         'Service' => [$commerce, ['name', 'service_type', 'area_served']],
         'Product' => [$commerce, ['name', 'brand', 'sku']],
         'SoftwareApplication' => [$technology, ['name', 'operating_system', 'application_category']],
@@ -37,40 +39,61 @@ function schema_registry(): array {
     ] as $type => [$group, $fields]) {
         $registry[$type] = ['group' => $group, 'kind' => 'entity', 'fields' => $fields];
     }
+        $raw = $registry;
+    }
+    if (!$labels) {
+        return $raw;
+    }
+    $registry = $raw;
+    $groups = [];
+    foreach ($registry as &$entry) {
+        $group = $entry['group'];
+        $entry['group'] = $groups[$group] ??= __($group, 'uibms-seo');
+    }
+    unset($entry);
     return $registry;
 }
 
-function schema_properties(): array {
-    return [
-        'name' => ['label' => __('Entity name', 'uibms-seo'), 'kind' => 'text', 'property' => 'name'],
-        'url' => ['label' => __('Entity website', 'uibms-seo'), 'kind' => 'url', 'property' => 'url'],
-        'job_title' => ['label' => __('Job title', 'uibms-seo'), 'kind' => 'text', 'property' => 'jobTitle'],
-        'telephone' => ['label' => __('Public telephone', 'uibms-seo'), 'kind' => 'text', 'property' => 'telephone'],
-        'address' => ['label' => __('Public address', 'uibms-seo'), 'kind' => 'text', 'property' => 'address'],
-        'service_type' => ['label' => __('Service type', 'uibms-seo'), 'kind' => 'text', 'property' => 'serviceType'],
-        'area_served' => ['label' => __('Service area', 'uibms-seo'), 'kind' => 'text', 'property' => 'areaServed'],
-        'brand' => ['label' => __('Brand', 'uibms-seo'), 'kind' => 'text', 'property' => 'brand'],
-        'sku' => ['label' => __('SKU', 'uibms-seo'), 'kind' => 'text', 'property' => 'sku'],
-        'operating_system' => ['label' => __('Operating system', 'uibms-seo'), 'kind' => 'text', 'property' => 'operatingSystem'],
-        'application_category' => ['label' => __('Application category', 'uibms-seo'), 'kind' => 'text', 'property' => 'applicationCategory'],
-        'creator' => ['label' => __('Author (person) name', 'uibms-seo'), 'kind' => 'text', 'property' => 'author'],
-        'start_date' => ['label' => __('Start date (YYYY-MM-DD or ISO 8601 with timezone)', 'uibms-seo'), 'kind' => 'schema_date', 'property' => 'startDate'],
-        'end_date' => ['label' => __('End date (YYYY-MM-DD or ISO 8601 with timezone)', 'uibms-seo'), 'kind' => 'schema_date', 'property' => 'endDate'],
-        'venue' => ['label' => __('Public venue name', 'uibms-seo'), 'kind' => 'text', 'property' => 'location'],
-        'isbn' => ['label' => __('ISBN', 'uibms-seo'), 'kind' => 'text', 'property' => 'isbn'],
+function schema_properties(bool $labels = true): array {
+    static $raw = [
+        'name' => ['label' => 'Entity name', 'kind' => 'text', 'property' => 'name'],
+        'url' => ['label' => 'Entity website', 'kind' => 'url', 'property' => 'url'],
+        'job_title' => ['label' => 'Job title', 'kind' => 'text', 'property' => 'jobTitle'],
+        'telephone' => ['label' => 'Public telephone', 'kind' => 'text', 'property' => 'telephone'],
+        'address' => ['label' => 'Public address', 'kind' => 'text', 'property' => 'address'],
+        'service_type' => ['label' => 'Service type', 'kind' => 'text', 'property' => 'serviceType'],
+        'area_served' => ['label' => 'Service area', 'kind' => 'text', 'property' => 'areaServed'],
+        'brand' => ['label' => 'Brand', 'kind' => 'text', 'property' => 'brand'],
+        'sku' => ['label' => 'SKU', 'kind' => 'text', 'property' => 'sku'],
+        'operating_system' => ['label' => 'Operating system', 'kind' => 'text', 'property' => 'operatingSystem'],
+        'application_category' => ['label' => 'Application category', 'kind' => 'text', 'property' => 'applicationCategory'],
+        'creator' => ['label' => 'Author (person) name', 'kind' => 'text', 'property' => 'author'],
+        'start_date' => ['label' => 'Start date (YYYY-MM-DD or ISO 8601 with timezone)', 'kind' => 'schema_date', 'property' => 'startDate'],
+        'end_date' => ['label' => 'End date (YYYY-MM-DD or ISO 8601 with timezone)', 'kind' => 'schema_date', 'property' => 'endDate'],
+        'venue' => ['label' => 'Public venue name', 'kind' => 'text', 'property' => 'location'],
+        'isbn' => ['label' => 'ISBN', 'kind' => 'text', 'property' => 'isbn'],
     ];
+    if (!$labels) {
+        return $raw;
+    }
+    $properties = $raw;
+    foreach ($properties as &$property) {
+        $property['label'] = __($property['label'], 'uibms-seo');
+    }
+    unset($property);
+    return $properties;
 }
 
 function schema_fields(): array {
     $fields = ['_uibms_seo_schema_type' => 'schema_type'];
-    foreach (schema_properties() as $key => $property) {
+    foreach (schema_properties(false) as $key => $property) {
         $fields['_uibms_seo_schema_' . $key] = $property['kind'];
     }
     return $fields;
 }
 
 function schema_type_value($value): string {
-    return is_string($value) && ($value === 'none' || isset(schema_registry()[$value])) ? $value : '';
+    return is_string($value) && ($value === 'none' || isset(schema_registry(false)[$value])) ? $value : '';
 }
 
 function schema_type_for_post(\WP_Post $post, array $meta): string {
@@ -106,6 +129,9 @@ function schema_site_nodes(): array {
         if ($identity_name !== '') {
             $identity = ['@type' => $type, '@id' => $base . '#identity', 'name' => $identity_name, 'url' => $base];
             $image = public_image((int) $options['identity_image']);
+            if (!$image && $type === 'Organization') {
+                $image = public_image((int) get_theme_mod('custom_logo', 0));
+            }
             if ($image) {
                 $identity[$type === 'Organization' ? 'logo' : 'image'] = $image['url'];
             }
@@ -133,7 +159,7 @@ function schema_context_url(): string {
 }
 
 function schema_entity_node(string $type, string $url, \WP_Post $post, array $meta, array $data): ?array {
-    $entry = schema_registry()[$type] ?? null;
+    $entry = schema_registry(false)[$type] ?? null;
     if (!$entry || $entry['kind'] !== 'entity') {
         return null;
     }
@@ -157,7 +183,7 @@ function schema_entity_node(string $type, string $url, \WP_Post $post, array $me
         if ($field === 'name') {
             continue;
         }
-        $definition = schema_properties()[$field];
+        $definition = schema_properties(false)[$field];
         $value = sanitize_value($definition['kind'], $meta['_uibms_seo_schema_' . $field] ?? '');
         if ($value === '') {
             continue;
@@ -243,7 +269,8 @@ function schema_article_node(string $type, string $url, \WP_Post $post, array $d
         // Only the public display name; no email, login or private account data.
         $node['author'] = ['@type' => 'Person', 'name' => plain($author->display_name)];
     }
-    $image = public_image((int) get_post_thumbnail_id($post));
+    $image = !empty($data['article_image_resolved']) ? ($data['article_image'] ?? null)
+        : native_post_image((int) get_post_thumbnail_id($post), $post->post_content);
     if ($image) {
         $node['image'] = $image['url'];
     }
@@ -303,12 +330,12 @@ function schema_graph(): array {
     if (!$nodes) {
         return [];
     }
-    $meta = $post ? read_meta($post->ID) : [];
+    $meta = $post ? read_meta($post->ID, ['_uibms_seo_schema_type' => 'schema_type']) : [];
     $selected = $post ? schema_type_for_post($post, $meta) : (is_archive() || is_home() ? 'CollectionPage' : 'WebPage');
     if ($selected === 'none') {
         return $nodes;
     }
-    $registry = schema_registry();
+    $registry = schema_registry(false);
     $entry = $registry[$selected] ?? $registry['WebPage'];
     $page = ['@type' => $entry['kind'] === 'page' ? $selected : 'WebPage',
         '@id' => $url . '#webpage', 'url' => $url,
@@ -325,6 +352,14 @@ function schema_graph(): array {
         $page['inLanguage'] = $language;
     }
     if ($post && $entry['kind'] !== 'page') {
+        if ($entry['kind'] === 'entity') {
+            $map = [];
+            $properties = schema_properties(false);
+            foreach ($entry['fields'] as $field) {
+                $map['_uibms_seo_schema_' . $field] = $properties[$field]['kind'];
+            }
+            $meta += read_meta($post->ID, $map);
+        }
         $entity = $entry['kind'] === 'article'
             ? schema_article_node($selected, $url, $post, $data)
             : schema_entity_node($selected, $url, $post, $meta, $data);

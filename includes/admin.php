@@ -80,7 +80,7 @@ function settings_page(): void {
                 <summary><strong><?php esc_html_e('Social sharing', 'uibms-seo'); ?></strong></summary>
                 <table class="form-table" role="presentation"><tr><th scope="row"><?php esc_html_e('Global fallback image', 'uibms-seo'); ?></th><td>
                     <?php image_control('uibms_seo_settings[social_image]', (int) $options['social_image']); ?>
-                    <p class="description"><?php esc_html_e('Used when neither a custom social image nor an eligible featured image is available. Suggested dimensions: 1200 × 630 pixels.', 'uibms-seo'); ?></p>
+                    <p class="description"><?php esc_html_e('Used when no custom social image, eligible featured image or eligible native content image is available. Suggested dimensions: 1200 × 630 pixels.', 'uibms-seo'); ?></p>
                 </td></tr></table>
             </details>
             <?php seo02_settings_sections($options); seo03_settings_sections($options); submit_button(); ?>
@@ -113,7 +113,7 @@ function enqueue_editor(): void {
     }
     wp_enqueue_script('uibms-seo-editor', plugins_url('assets/editor.js', FILE),
         ['wp-plugins', 'wp-edit-post', 'wp-editor', 'wp-element', 'wp-components', 'wp-data', 'wp-block-editor', 'wp-api-fetch', 'wp-i18n'], VERSION, true);
-    wp_localize_script('uibms-seo-editor', 'uibmsSEO', ['outputEnabled' => output_enabled() ? '1' : '0', 'schema' => schema_ui_config()]);
+    wp_localize_script('uibms-seo-editor', 'uibmsSEO', ['outputEnabled' => output_enabled() ? '1' : '0', 'schema' => schema_ui_config(), 'previewNeedsContent' => (str_contains(settings()['title_template'], '{excerpt}') || str_contains(settings()['description_template'], '{excerpt}')) ? '1' : '0']);
     wp_set_script_translations('uibms-seo-editor', 'uibms-seo');
 }
 
@@ -149,7 +149,7 @@ function classic_box(\WP_Post $post): void {
     wp_nonce_field('uibms_seo_save', 'uibms_seo_nonce');
     conflict_notice();
     ?>
-    <div data-uibms-classic="<?php echo esc_attr((string) $post->ID); ?>">
+    <div data-uibms-classic="<?php echo esc_attr((string) $post->ID); ?>" data-uibms-preview-content="<?php echo (str_contains(settings()['title_template'], '{excerpt}') || str_contains(settings()['description_template'], '{excerpt}')) ? '1' : '0'; ?>">
         <?php classic_text($meta, '_uibms_seo_title', __('SEO title', 'uibms-seo'), $resolved['automatic_title']); ?>
         <?php classic_count('title', $resolved['title']); ?>
         <?php classic_text($meta, '_uibms_seo_description', __('Meta description', 'uibms-seo'), $resolved['automatic_description'], true); ?>
@@ -165,7 +165,7 @@ function classic_box(\WP_Post $post): void {
             <?php classic_text($meta, '_uibms_seo_social_description', __('Social description', 'uibms-seo'), __('Inherit meta description', 'uibms-seo'), true); ?>
             <p><strong><?php esc_html_e('Social image', 'uibms-seo'); ?></strong></p>
             <?php image_control('uibms_meta[_uibms_seo_social_image]', $meta['_uibms_seo_social_image']); ?>
-            <p class="description"><?php esc_html_e('Automatic: featured image, then global fallback. Suggested dimensions: 1200 × 630 pixels.', 'uibms-seo'); ?></p>
+            <p class="description"><?php esc_html_e('Automatic: featured image, eligible native content image, then global fallback. Suggested dimensions: 1200 × 630 pixels.', 'uibms-seo'); ?></p>
         </details><hr>
         <?php classic_schema_controls($post, $meta); ?>
         <details><summary><?php esc_html_e('Advanced', 'uibms-seo'); ?></summary>
