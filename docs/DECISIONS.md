@@ -29,6 +29,19 @@ Record owner-approved decisions here before implementation. Unapproved details r
 - Default titles, descriptions, canonicals and robots controls to automatic/inherited behavior; exact resolution rules are subject to Decision 04.
 - Social metadata, structured data and search previews are subject to separate decisions. No SEO scores or focus-keyword scoring.
 
+## Decision 04 — Automatic metadata and inheritance
+
+**Status:** Approved by owner, 2026-12-08 (Option C).
+
+- Automatically generate sensible metadata after activation where UIBMS SEO owns the output; no compulsory configuration. Support global title/description templates and individual overrides, with a reset to automatic/inherited behavior.
+- SEO title: page title and website name by default; respect the applicable global template and avoid duplicate site names.
+- Meta description: manual excerpt first, then meaningful page content; omit if meaningful content is unavailable. Do not invent text or expose protected content.
+- Canonical URL: native WordPress canonical where available, with validated override.
+- Social title and description: inherit resolved SEO metadata by default; social image: featured image, then configured global fallback. Detailed social controls remain a separate decision.
+- Indexing: inherit WordPress visibility and privacy settings; no override may make private or otherwise protected content public.
+- Language: inherit WordPress site or content language as applicable.
+- No AI generation or mandatory external APIs. Exact template syntax and context-specific fallbacks remain implementation details to be specified later.
+
 ## Next decision
 
-Decision 04 — Automatic metadata and inheritance (pending owner approval).
+Decision 05 — Search engine preview (pending owner approval).
