@@ -124,6 +124,17 @@ Record owner-approved decisions here before implementation. Unapproved details r
 - Prevent competing frontend metadata ownership; verify conflicts before takeover. Migration must not be required for fresh installations, must have zero frontend overhead or permanent dependency on the source plugin, and must not introduce custom tables or continuous background processes.
 - The exact first-release adapter and field mappings, supported source versions, unsupported-data detection, and acceptance fixtures remain to be established before implementation. Full migration remains deferred, not approved by this decision.
 
-## Next decision
+## Decision 12 — Permanent validation requirements
 
-Decision 12 — Permanent validation requirements (pending owner approval).
+**Status:** Approved by owner, 2026-12-08.
+
+- Adopt SEO-001 (Crawler Integrity), SEO-002 (Performance and Simplicity), and SEO-003 (Data Integrity and Compatibility) as permanent release standards. See [PRINCIPLES.md](PRINCIPLES.md) for normative acceptance requirements.
+- SEO-001: valid server-rendered metadata, XML sitemaps and JSON-LD; no duplicate canonical tags or conflicting ownership; correct robots policies, HTTP responses, exclusions, public custom content discovery, WordPress privacy protection, and traditional/AI crawler compatibility within documented standards.
+- SEO-002: zero plugin frontend JavaScript and CSS, custom tables, remote frontend-rendering requests, mandatory external dependencies, telemetry, top-level administration menus and unnecessary scheduled tasks; one native Settings → SEO page.
+- SEO-003: preserve data across updates and deactivation; non-destructive essential migration, competing SEO plugin detection, classic and block theme/editor compatibility, multilingual interoperability, WordPress security practices and WCAG 2.2 AA accessibility target, with AAA wherever applicable. Do not claim conformance before verification.
+- Full CI validation is reserved for major milestones and stable public releases; routine development batches, visual changes and documentation changes do not trigger it. The initial proposed full validation milestone is the feature-complete v0.1.0 release candidate. Unvalidated development builds must not be represented as production-ready.
+- Crawler integrity means technical compatibility with documented supported standards, not guaranteed indexing, rankings, rich results or AI citations. Record evidence and outstanding checks explicitly.
+
+## Planning status
+
+All twelve foundational decisions are approved. Implementation must follow these decisions and the permanent principles. Decisions still marked as implementation details (including exact first-release schema catalogue, migration mappings and compatibility fixtures) must be resolved transparently within the relevant batch. No functional implementation is introduced by this decision record.
