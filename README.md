@@ -4,8 +4,8 @@ Maximum crawler compatibility. Minimum software complexity.
 
 A small, standards-first WordPress SEO plugin by UIBMS. No scores, ads, subscriptions, telemetry or frontend runtime.
 
-## Development version 0.0.4
+## Development release candidate 0.1.0-rc.1
 
-Native Settings → SEO and document settings panel, automatic metadata, social sharing, canonical/robots controls, archive and taxonomy metadata, native sitemap extensions with custom type detection and image discovery, expandable structured data registry, webmaster verification, traditional and AI crawler preferences, optional IndexNow and experimental llms.txt.
+Native Settings → SEO and document settings panel, automatic metadata, social sharing, canonical/robots controls, archive and taxonomy metadata, native sitemap extensions with custom type detection and image discovery, expandable structured data registry, webmaster verification, traditional and AI crawler preferences, optional IndexNow and experimental llms.txt, and essential non-destructive Rank Math migration.
 
-This is an unvalidated development build, not a production SEO replacement. Essential migration and release validation remain planned. See [decisions](docs/DECISIONS.md), [principles](docs/PRINCIPLES.md) and [handover](docs/HANDOVER.md).
+Release validation is in progress. Do not treat this candidate as a certified production replacement. See [decisions](docs/DECISIONS.md), [principles](docs/PRINCIPLES.md) and [handover](docs/HANDOVER.md).

@@ -82,6 +82,7 @@ function settings_page(): void {
             </details>
             <?php seo02_settings_sections($options); seo03_settings_sections($options); submit_button(); ?>
         </form>
+        <?php migration_section(); ?>
     </div>
     <?php
 }
@@ -121,6 +122,10 @@ function enqueue_admin_assets(string $hook): void {
         && eligible_type($post->post_type) && !editor_supports_panel($post);
     if (!$settings_screen && !$classic) {
         return;
+    }
+    if ($settings_screen) {
+        wp_enqueue_script('uibms-seo-migration', plugins_url('assets/migration.js', FILE), ['wp-i18n'], VERSION, true);
+        wp_set_script_translations('uibms-seo-migration', 'uibms-seo');
     }
     wp_enqueue_media();
     wp_enqueue_script('uibms-seo-admin', plugins_url('assets/admin.js', FILE), ['wp-api-fetch', 'wp-i18n'], VERSION, true);
