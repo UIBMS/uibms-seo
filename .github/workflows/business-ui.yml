@@ -9,19 +9,6 @@ jobs:
   wordpress-ui:
     runs-on: ubuntu-latest
     timeout-minutes: 12
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: fixture-root-password
-          MYSQL_DATABASE: wordpress
-          MYSQL_USER: wordpress
-          MYSQL_PASSWORD: fixture-db-password
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h localhost"
-          --health-interval=10s --health-timeout=5s --health-retries=10
     env:
       WP_PATH: /tmp/uibms-seo-ui
     steps:
@@ -38,6 +25,18 @@ jobs:
           php -l uibms-seo.php
           php tests/foundation.php
           node --check tests/business-layout.cjs
+      - name: Start disposable local database
+        run: |
+          set -euo pipefail
+          # Avoid service-container provisioning before the first runner step.
+          # Ubuntu hosted runners provide MySQL; install it if absent.
+          if ! command -v mysqld >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y mysql-server
+          fi
+          sudo systemctl start mysql
+          sudo mysql -e "CREATE DATABASE IF NOT EXISTS wordpress; CREATE USER IF NOT EXISTS 'wordpress'@'127.0.0.1' IDENTIFIED BY 'fixture-db-password'; GRANT ALL PRIVILEGES ON wordpress.* TO 'wordpress'@'127.0.0.1';"
+          MYSQL_PWD=fixture-db-password mysql -h 127.0.0.1 -u wordpress wordpress -e 'SELECT 1;'
       - name: Install disposable WordPress
         run: |
           mkdir -p "$WP_PATH"

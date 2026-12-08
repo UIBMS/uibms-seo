@@ -82,6 +82,7 @@ const axe = require('axe-core');
         await visible('#uibms_hours_Tuesday_opens', false);
         for (const width of [1440, 1024, 782, 390, 320]) {
             await page.setViewportSize({ width, height: 1100 });
+            await page.evaluate(() => window.scrollTo(0,0));
             await page.waitForFunction(() => document.getElementById('uibms_business_address_streetAddress').getBoundingClientRect().width > 0);
             const all = await page.evaluate(() => {
                 const root = document.querySelector('.uibms-seo-settings');
