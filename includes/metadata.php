@@ -309,11 +309,50 @@ function native_post_image(int $featured_id, string $content): ?array {
         }
         $seen[$id] = true;
         $candidate = public_image($id);
-        if ($candidate) {
+        if ($candidate && native_image_matches_src($id, $candidate['url'], $html->get_attribute('src'))) {
             return $candidate;
         }
     }
     return null;
+}
+
+// An unrelated wp-image-ID class alone is not evidence that the image is
+// actually present. Recognize the original URL and documented native sizes.
+function native_image_matches_src(int $id, string $url, $src): bool {
+    if (!is_string($src) || $src === '') {
+        return false;
+    }
+    if ($src === $url) {
+        return true;
+    }
+    $full = wp_parse_url($url);
+    if (str_starts_with($src, '/') && !str_starts_with($src, '//')) {
+        $origin = wp_parse_url(home_url('/'));
+        if (empty($origin['scheme']) || empty($origin['host'])) {
+            return false;
+        }
+        $src = $origin['scheme'] . '://' . $origin['host'] . (isset($origin['port']) ? ':' . $origin['port'] : '') . $src;
+    }
+    $visible = wp_parse_url(absolute_url($src));
+    if (!is_array($full) || !is_array($visible)
+        || ($full['scheme'] ?? '') !== ($visible['scheme'] ?? '')
+        || strtolower($full['host'] ?? '') !== strtolower($visible['host'] ?? '')
+        || ($full['port'] ?? null) !== ($visible['port'] ?? null)
+        || empty($full['path']) || empty($visible['path'])
+        || dirname($full['path']) !== dirname($visible['path'])) {
+        return false;
+    }
+    $name = basename($visible['path']);
+    if ($name === basename($full['path'])) {
+        return true;
+    }
+    $meta = wp_get_attachment_metadata($id);
+    foreach ((array) ($meta['sizes'] ?? []) as $size) {
+        if (is_array($size) && ($size['file'] ?? '') === $name) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function public_image(int $id): ?array {

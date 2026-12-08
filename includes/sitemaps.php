@@ -41,8 +41,16 @@ function sitemap_taxonomies(array $taxonomies): array {
     return array_diff_key(array_intersect_key($taxonomies, public_taxonomies()), array_flip((array) settings()['sitemap_excluded_taxonomies']));
 }
 
-// Combine query constraints with AND, including another plugin's OR group.
+// Native sitemap and discovery queries use an indexed anti-lookup, not
+// multiple LEFT JOIN / OR groups against the metadata table. Preserve all
+// existing query arguments, including other providers' meta_query.
 function sitemap_exclude_meta(array $args, array $keys): array {
+    if ($keys === ['_uibms_seo_index' => 'noindex', '_uibms_seo_sitemap_exclude' => '1']
+        && empty($args['suppress_filters'])) {
+        $args['_uibms_seo_eligible_only'] = true;
+        return $args;
+    }
+    // Preserve the old API behavior for a caller deliberately suppressing filters.
     $query = ['relation' => 'AND'];
     if (!empty($args['meta_query']) && is_array($args['meta_query'])) {
         $query[] = $args['meta_query'];
@@ -54,6 +62,42 @@ function sitemap_exclude_meta(array $args, array $keys): array {
     }
     $args['meta_query'] = $query;
     return $args;
+}
+
+function sitemap_exclusion_sql(string $kind): string {
+    global $wpdb;
+    $table = $kind === 'post' ? $wpdb->postmeta : $wpdb->termmeta;
+    $id = $kind === 'post' ? 'post_id' : 'term_id';
+    $outer = $kind === 'post' ? $wpdb->posts . '.ID' : 't.term_id';
+    return $wpdb->prepare(
+        "NOT EXISTS (SELECT 1 FROM $table AS uibms_excluded_meta WHERE uibms_excluded_meta.$id = $outer AND ((uibms_excluded_meta.meta_key = %s AND uibms_excluded_meta.meta_value = %s) OR (uibms_excluded_meta.meta_key = %s AND uibms_excluded_meta.meta_value = %s)))",
+        '_uibms_seo_index', 'noindex', '_uibms_seo_sitemap_exclude', '1'
+    );
+}
+
+function sitemap_posts_where(string $where, \WP_Query $query): string {
+    return $query->get('_uibms_seo_eligible_only') === true
+        ? $where . ' AND ' . sitemap_exclusion_sql('post') : $where;
+}
+
+function sitemap_terms_clauses(array $clauses, array $taxonomies, array $args): array {
+    if (($args['_uibms_seo_eligible_only'] ?? false) === true) {
+        $clauses['where'] = ($clauses['where'] !== '' ? $clauses['where'] . ' AND ' : '') . sitemap_exclusion_sql('term');
+    }
+    return $clauses;
+}
+
+// Native query caches must not retain an obsolete sitemap membership after
+// a direct metadata change, even if the post or term itself was not edited.
+function sitemap_post_membership_changed($meta_id, int $id, string $key): void {
+    if (in_array($key, ['_uibms_seo_index', '_uibms_seo_sitemap_exclude'], true)) {
+        wp_cache_set_last_changed('posts');
+    }
+}
+function sitemap_term_membership_changed($meta_id, int $id, string $key): void {
+    if (in_array($key, ['_uibms_seo_index', '_uibms_seo_sitemap_exclude'], true)) {
+        wp_cache_set_last_changed('terms');
+    }
 }
 
 function sitemap_post_args(array $args, string $type): array {
@@ -90,7 +134,7 @@ function sitemap_image_urls(\WP_Post $post): array {
     if ($featured) {
         $urls[] = $featured['url'];
     }
-    if (class_exists('\WP_HTML_Tag_Processor')) {
+    if (stripos($post->post_content, '<img') !== false && class_exists('\WP_HTML_Tag_Processor')) {
         // Stored static content only: no shortcode execution, HTTP probes or rendering.
         $html = new \WP_HTML_Tag_Processor($post->post_content);
         while (count($urls) < 20 && $html->next_tag('IMG')) {
@@ -126,6 +170,12 @@ function sitemap_entry(array $entry, \WP_Post $post, string $type): array {
         || apply_filters('uibms_seo_known_redirect', false, $loc, $post)) {
         $entry['_uibms_exclude'] = true;
         return $entry;
+    }
+    if (empty($entry['lastmod']) && $post->post_modified_gmt !== '0000-00-00 00:00:00') {
+        $lastmod = get_post_modified_time(DATE_W3C, true, $post);
+        if (is_string($lastmod) && $lastmod !== '') {
+            $entry['lastmod'] = $lastmod;
+        }
     }
     $entry['_uibms_images'] = sitemap_image_urls($post);
     return $entry;
@@ -193,6 +243,12 @@ function legacy_sitemap_alias(): void {
 }
 
 function register_sitemap_hooks(): void {
+    add_filter('posts_where', __NAMESPACE__ . '\sitemap_posts_where', 99, 2);
+    add_filter('terms_clauses', __NAMESPACE__ . '\sitemap_terms_clauses', 99, 3);
+    foreach (['added', 'updated', 'deleted'] as $event) {
+        add_action($event . '_post_meta', __NAMESPACE__ . '\sitemap_post_membership_changed', 10, 3);
+        add_action($event . '_term_meta', __NAMESPACE__ . '\sitemap_term_membership_changed', 10, 3);
+    }
     add_filter('wp_sitemaps_enabled', __NAMESPACE__ . '\sitemap_enabled', 99);
     add_filter('wp_sitemaps_add_provider', __NAMESPACE__ . '\sitemap_provider', 99, 2);
     add_filter('wp_sitemaps_post_types', __NAMESPACE__ . '\sitemap_types', 99);
