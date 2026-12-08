@@ -15,7 +15,7 @@ def get(url):
     with urllib.request.urlopen(request, timeout=120) as response:
         body = response.read()
         perf = json.loads(base64.b64decode(response.headers["X-UIBMS-Perf"]))
-        assert response.status == 200 and perf["plugin_version"] == "0.1.0-rc.6" and perf["plugin_http_requests"] == 0
+        assert response.status == 200 and perf["plugin_version"] == "0.1.0-rc.7" and perf["plugin_http_requests"] == 0
         assert b"Fatal error" not in body
         return ET.fromstring(body), perf
 

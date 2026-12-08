@@ -1,0 +1,103 @@
+name: SEO settings UI validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [seo-10-business-ui]
+permissions:
+  contents: read
+jobs:
+  runner-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirm runner starts
+        run: echo "Runner startup successful"
+  wordpress-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: fixture-root-password
+          MYSQL_DATABASE: wordpress
+          MYSQL_USER: wordpress
+          MYSQL_PASSWORD: fixture-db-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      WP_PATH: /tmp/uibms-seo-ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli, dom, simplexml, mbstring, curl
+          coverage: none
+          tools: wp-cli
+      - name: Validate PHP and JavaScript syntax
+        run: |
+          find includes -name '*.php' -print0 | xargs -0 -n1 php -l
+          php -l uibms-seo.php
+          php tests/foundation.php
+          node --check tests/business-layout.cjs
+      - name: Install disposable WordPress
+        run: |
+          mkdir -p "$WP_PATH"
+          wp core download --path="$WP_PATH"
+          wp config create --path="$WP_PATH" --dbname=wordpress --dbuser=wordpress --dbpass=fixture-db-password --dbhost=127.0.0.1:3306 --skip-check
+          wp core install --path="$WP_PATH" --url=http://127.0.0.1:8080 --title="Fixture website" --admin_user=seo_admin --admin_password=fixture-only-password-123 --admin_email=fixture@example.invalid --skip-email
+          wp config set WP_DEBUG true --raw --path="$WP_PATH"
+          wp config set WP_DEBUG_LOG true --raw --path="$WP_PATH"
+          wp config set WP_DEBUG_DISPLAY false --raw --path="$WP_PATH"
+          wp config set DISABLE_WP_CRON true --raw --path="$WP_PATH"
+          mkdir -p "$WP_PATH/wp-content/plugins/uibms-seo"
+          cp uibms-seo.php "$WP_PATH/wp-content/plugins/uibms-seo/"
+          cp -R includes assets "$WP_PATH/wp-content/plugins/uibms-seo/"
+          wp plugin activate uibms-seo --path="$WP_PATH"
+          wp rewrite structure '/%postname%/' --path="$WP_PATH"
+          php -S 127.0.0.1:8080 -t "$WP_PATH" "$GITHUB_WORKSPACE/tests/router.php" > "$RUNNER_TEMP/seo-ui-http.log" 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/ >/dev/null && exit 0; sleep 1; done
+          exit 1
+      - name: Responsive native settings and save regression
+        run: |
+          npm install --no-save --no-package-lock playwright axe-core
+          npx playwright install --with-deps chromium
+          node tests/business-layout.cjs
+      - name: Capture actual settings screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seo-settings-layout-screenshots
+          path: ui-screenshots/*.png
+          if-no-files-found: ignore
+      - name: PHP diagnostics
+        if: always()
+        run: |
+          if [ -f "$WP_PATH/wp-content/debug.log" ]; then
+            cat "$WP_PATH/wp-content/debug.log"
+            ! grep -E 'PHP (Fatal error|Parse error|Warning|Deprecated|Notice).*uibms-seo' "$WP_PATH/wp-content/debug.log"
+          fi
+          if [ -f "$RUNNER_TEMP/seo-ui-http.log" ]; then tail -n 25 "$RUNNER_TEMP/seo-ui-http.log"; fi
+  package:
+    needs: wordpress-ui
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p build/uibms-seo
+          cp uibms-seo.php build/uibms-seo/
+          cp -R includes assets build/uibms-seo/
+          cd build
+          zip -r uibms-seo.zip uibms-seo
+          unzip -t uibms-seo.zip
+          sha256sum uibms-seo.zip > uibms-seo.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uibms-seo-rc7-ui-candidate
+          path: |
+            build/uibms-seo.zip
+            build/uibms-seo.zip.sha256

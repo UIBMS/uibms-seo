@@ -301,8 +301,7 @@ function migration_ajax(): void {
 
 function migration_section(): void {
     ?>
-    <hr>
-    <details data-uibms-migration data-url="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" data-nonce="<?php echo esc_attr(wp_create_nonce('uibms_seo_migration')); ?>">
+    <details class="uibms-seo-section uibms-seo-migration" data-uibms-migration data-url="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" data-nonce="<?php echo esc_attr(wp_create_nonce('uibms_seo_migration')); ?>">
         <summary><strong><?php esc_html_e('Migration', 'uibms-seo'); ?></strong></summary>
         <p><?php esc_html_e('Rank Math — essential metadata only. Scan existing data without changing it. Import missing UIBMS values only; original source data is preserved.', 'uibms-seo'); ?></p>
         <p class="description"><?php esc_html_e('Global templates, complex schema, redirects, separate platform overrides and unsupported robots directives are not fully transferable. Review the report and preserve existing SEO behavior before switching. The importer never deactivates another plugin or enables UIBMS output.', 'uibms-seo'); ?></p>

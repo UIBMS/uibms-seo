@@ -77,8 +77,7 @@ function seo03_settings_sections(array $options): void {
     $state = indexnow_state();
     $last = is_array($state['last']) ? $state['last'] : [];
     ?>
-    <hr>
-    <details>
+    <details class="uibms-seo-section">
         <summary><strong><?php esc_html_e('Search & AI visibility', 'uibms-seo'); ?></strong></summary>
         <p class="description"><?php esc_html_e('Allow means no additional UIBMS SEO restriction. It never removes existing robots.txt rules or overrides site privacy. These are voluntary crawler instructions, not access control or an indexing guarantee.', 'uibms-seo'); ?></p>
         <p><a href="<?php echo esc_url(indexnow_robots_url()); ?>" target="_blank" rel="noopener"><?php esc_html_e('View live robots.txt', 'uibms-seo'); ?></a></p>
@@ -104,7 +103,7 @@ function seo03_settings_sections(array $options): void {
                         <p class="description"><?php echo esc_html($help); ?></p></td></tr>
             <?php endforeach; ?>
         </table>
-        <details>
+        <details class="uibms-seo-subsection">
             <summary><strong><?php esc_html_e('Individual crawler preferences', 'uibms-seo'); ?></strong></summary>
             <table class="form-table" role="presentation">
                 <?php foreach ($registry as $agent => $entry) : ?>
@@ -117,7 +116,7 @@ function seo03_settings_sections(array $options): void {
         </details>
         <p class="description"><?php esc_html_e('Existing specific groups and ambiguous rules are not overwritten. Check the actual live robots.txt after saving; a server or CDN may serve different content. Shared infrastructure and user-requested fetchers cannot be independently controlled by all robots.txt tokens.', 'uibms-seo'); ?></p>
         <?php if (is_string($robots) && !$physical) : ?>
-            <details>
+            <details class="uibms-seo-subsection uibms-seo-robots-preview">
                 <summary><?php esc_html_e('Local generated robots.txt preview', 'uibms-seo'); ?></summary>
                 <p class="description"><?php esc_html_e('Preview of the saved settings and local filters, not a live network test.', 'uibms-seo'); ?></p>
                 <?php $preview = get_option('blog_public') && output_enabled() && apply_filters('uibms_seo_robots_managed', true)
@@ -126,8 +125,7 @@ function seo03_settings_sections(array $options): void {
                 <?php if (strlen($preview) > 16384) : ?><p class="description"><?php esc_html_e('Preview truncated; see the live file for the complete policy.', 'uibms-seo'); ?></p><?php endif; ?>
             </details>
         <?php endif; ?>
-        <hr>
-        <h3><?php esc_html_e('Additional discovery', 'uibms-seo'); ?></h3>
+        <h3 class="uibms-seo-subheading"><?php esc_html_e('Additional discovery', 'uibms-seo'); ?></h3>
         <table class="form-table" role="presentation">
             <tr><th scope="row"><?php esc_html_e('IndexNow', 'uibms-seo'); ?></th><td>
                 <?php setting_checkbox('indexnow_enabled', !empty($options['indexnow_enabled']), __('Enable IndexNow notifications', 'uibms-seo')); ?>
