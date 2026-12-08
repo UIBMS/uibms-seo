@@ -6,6 +6,12 @@ on:
 permissions:
   contents: read
 jobs:
+  runner-preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirm runner starts
+        run: echo "Runner startup successful"
   wordpress-ui:
     runs-on: ubuntu-latest
     timeout-minutes: 12
