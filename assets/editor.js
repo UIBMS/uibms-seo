@@ -1,8 +1,8 @@
 /* Native WordPress editor extension; no frontend asset or build dependency. */
 (function (wp, config) {
     'use strict';
-    if (!wp || !wp.plugins || !wp.data || !wp.editor || !wp.components) return;
-    const Panel = wp.editor.PluginDocumentSettingPanel || (wp.editPost && wp.editPost.PluginDocumentSettingPanel);
+    if (!wp || !wp.plugins || !wp.data || !wp.components || !wp.element || !wp.blockEditor) return;
+    const Panel = (wp.editor && wp.editor.PluginDocumentSettingPanel) || (wp.editPost && wp.editPost.PluginDocumentSettingPanel);
     if (!Panel) return;
     const h = wp.element.createElement;
     const { useEffect, useState } = wp.element;
@@ -147,7 +147,7 @@
             (get(name).trim().replace(/\s+/g, ' ') || (resolved[name] || ''));
         const countPending = (name) => pending && get(name) === '';
         const imageId = Number(get('social_image')) || 0;
-        return h(Panel, { name: 'seo', title: t('SEO') },
+        return h(Panel, { name: 'seo', title: t('SEO'), className: 'uibms-seo-document-panel' },
             config && (config.outputEnabled === false || config.outputEnabled === '0') && h(Notice, { status: 'warning', isDismissible: false },
                 t('Metadata output is paused. Review Settings → SEO before switching from another SEO plugin.')),
             automatic('title', t('SEO title')),
@@ -206,5 +206,5 @@
         );
     }
 
-    wp.plugins.registerPlugin('uibms-seo', { render: SEO, icon: null });
+    wp.plugins.registerPlugin('uibms-seo', { render: SEO });
 })(window.wp, window.uibmsSEO);
