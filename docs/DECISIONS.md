@@ -87,6 +87,19 @@ Record owner-approved decisions here before implementation. Unapproved details r
 - Proposed sections: General (website identity), Metadata (automatic templates), Social sharing (global fallback), Structured data (defaults and entity identity), Sitemaps (post types, taxonomies and exclusions), Search & AI visibility (crawler preferences and IndexNow), Verification (search engine verification), and Migration (existing SEO metadata import).
 - Exact section controls and defaults remain subject to the applicable subsequent decisions. No promotional content, premium reminders, unnecessary notifications or extra administration navigation.
 
+## Decision 09 — Sitemaps and indexing controls
+
+**Status:** Approved by owner, 2026-12-08 (Option A, with automatic custom post type detection explicitly required).
+
+- Extend native WordPress XML sitemaps rather than creating an independent sitemap engine. Preserve automatic updates and pagination, with configurable exclusions and image discovery.
+- Dynamically discover registered public, publicly viewable custom post types and applicable public taxonomies through WordPress APIs after registration. Show their human-readable labels in settings; support types registered by themes and plugins without hardcoded integrations. Apply appropriate eligibility checks and honor explicit exclusions, privacy and third-party ownership.
+- Default newly discovered eligible public types and taxonomies to inherited/native sitemap and indexing behavior, with configurable per-type settings. Never expose internal, private or non-viewable types; handle removed types without stale sitemap entries.
+- Published public posts/pages and relevant public categories/tags are indexable by default, subject to existing site settings and explicit exclusions. Author archives inherit appropriate site configuration; internal search results are noindex; attachment pages are noindex or preserve existing redirects.
+- Exclude private, draft, password-protected, deleted, explicitly non-indexable and known redirected URLs from sitemaps. Preserve WordPress privacy and distinguish sitemap inclusion from robots indexing directives.
+- Include suitable public content images without indexing attachment pages independently. Keep multilingual interoperability and preserve existing sitemap URL accessibility during migration.
+- Avoid scheduled sitemap rebuilding and unnecessary database storage. Validate image sitemap extensions against actual XML output, and do not claim native WordPress alone supplies them.
+- Exact default rules for newly registered types, archive handling and image extensions must be tested against real WordPress registrations and compatibility cases before release.
+
 ## Next decision
 
-Decision 09 — Sitemap and indexing controls (pending owner approval).
+Decision 10 — Traditional and AI crawler management (pending owner approval).
