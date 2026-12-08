@@ -42,11 +42,24 @@ function indexnow_lock(string $scope, callable $callback): bool {
     return true;
 }
 
-function indexnow_change_state(callable $change): bool {
-    return indexnow_lock('queue', static function () use ($change) {
+function indexnow_refresh_policy(): void {
+    // WordPress caches autoloaded options together. Refresh both cache paths
+    // after a transport call or when taking the short queue mutex.
+    foreach ([SETTINGS_KEY, 'blog_public', 'alloptions', 'notoptions'] as $key) {
+        wp_cache_delete($key, 'options');
+    }
+}
+
+function indexnow_change_state(callable $change, string $expected_key): bool {
+    return indexnow_lock('queue', static function () use ($change, $expected_key) {
+        indexnow_refresh_policy();
+        // Do not recreate state after a disable/privacy change or apply an
+        // old worker's acknowledgement to a queue belonging to a rotated key.
+        if (!indexnow_active() || $expected_key === '' || !hash_equals($expected_key, indexnow_key())) {
+            return;
+        }
         // Refresh the small non-autoloaded option after obtaining the mutex.
         wp_cache_delete(INDEXNOW_STATE, 'options');
-        wp_cache_delete('notoptions', 'options');
         $state = indexnow_state();
         $change($state);
         update_option(INDEXNOW_STATE, $state, false);
@@ -77,6 +90,7 @@ function indexnow_enqueue(int $id, string $url, string $kind, string $fingerprin
     if (!indexnow_active() || discovery_url($url) !== $url || !in_array($kind, ['changed', 'retired'], true)) {
         return;
     }
+    $key = indexnow_key();
     $hash = hash('sha256', $url);
     $now = time();
     $change = static function (array &$state) use ($hash, $id, $url, $kind, $fingerprint, $now) {
@@ -103,7 +117,7 @@ function indexnow_enqueue(int $id, string $url, string $kind, string $fingerprin
     // Small bounded contention retry only on content mutations, never while
     // rendering HTML or discovery files. The queue is best-effort.
     for ($i = 0; $i < 3; $i++) {
-        if (indexnow_change_state($change)) {
+        if (indexnow_change_state($change, $key)) {
             indexnow_schedule();
             return;
         }
@@ -286,7 +300,7 @@ function indexnow_retry_delay(int $attempt, $response = null): int {
  * Reconcile a worker snapshot under the short queue mutex. A concurrent
  * edit replaces the token; never remove a newer queued edit by accident.
  */
-function indexnow_finish(array $snapshot, array $accepted, array $skipped, array $retry, string $status, int $delay = 0): void {
+function indexnow_finish(array $snapshot, array $accepted, array $skipped, array $retry, string $status, int $delay, string $worker_key): void {
     $change = static function (array &$state) use ($snapshot, $accepted, $skipped, $retry, $status, $delay) {
         $now = time();
         foreach ($snapshot as $hash => $item) {
@@ -313,7 +327,7 @@ function indexnow_finish(array $snapshot, array $accepted, array $skipped, array
         $state['not_before'] = $state['queue'] && $delay > 0 ? $now + $delay : 0;
     };
     for ($i = 0; $i < 3; $i++) {
-        if (indexnow_change_state($change)) {
+        if (indexnow_change_state($change, $worker_key)) {
             break;
         }
         usleep(10000);
@@ -332,6 +346,12 @@ function indexnow_dispatch(): void {
         return;
     }
     $locked = indexnow_lock('worker', static function () {
+        indexnow_refresh_policy();
+        if (!indexnow_active()) {
+            return;
+        }
+        $worker_key = indexnow_key();
+        wp_cache_delete(INDEXNOW_STATE, 'options');
         $state = indexnow_state();
         if (empty($state['queue'])) {
             return;
@@ -351,13 +371,13 @@ function indexnow_dispatch(): void {
             }
         }
         if (!$candidates) {
-            indexnow_finish($snapshot, [], $skipped, [], 'no_eligible_urls');
+            indexnow_finish($snapshot, [], $skipped, [], 'no_eligible_urls', 0, $worker_key);
             return;
         }
         $preflight = indexnow_preflight();
         if (!empty($preflight['error'])) {
             $attempt = max(array_column($candidates, 'attempts'));
-            indexnow_finish($snapshot, [], $skipped, $candidates, $preflight['error'], indexnow_retry_delay((int) $attempt));
+            indexnow_finish($snapshot, [], $skipped, $candidates, $preflight['error'], indexnow_retry_delay((int) $attempt), $worker_key);
             return;
         }
         $send = [];
@@ -386,15 +406,14 @@ function indexnow_dispatch(): void {
             unset($snapshot[$hash]);
         }
         if (!$send) {
-            indexnow_finish($snapshot, [], $skipped, [], 'no_eligible_urls');
+            indexnow_finish($snapshot, [], $skipped, [], 'no_eligible_urls', 0, $worker_key);
             return;
         }
         // A setting or privacy change while preflighting cancels submission.
-        wp_cache_delete(SETTINGS_KEY, 'options');
-        wp_cache_delete('blog_public', 'options');
-        wp_cache_delete('alloptions', 'options');
-        if (!indexnow_active() || indexnow_key() !== $preflight['key']) {
-            indexnow_clear_pending();
+        indexnow_refresh_policy();
+        if (!indexnow_active() || indexnow_key() !== $preflight['key'] || $worker_key !== $preflight['key']) {
+            // The settings/visibility hook owns clearing old state. Never
+            // discard a replacement queue from a new key generation here.
             return;
         }
         // Re-read post and metadata caches after potentially slow preflight
@@ -408,28 +427,28 @@ function indexnow_dispatch(): void {
             }
         }
         if (!$send) {
-            indexnow_finish($snapshot, [], $skipped, [], 'no_eligible_urls');
+            indexnow_finish($snapshot, [], $skipped, [], 'no_eligible_urls', 0, $worker_key);
             return;
         }
         $host = (string) wp_parse_url(home_url('/'), PHP_URL_HOST);
         $payload = wp_json_encode(['host' => $host, 'key' => $preflight['key'], 'keyLocation' => $preflight['location'],
             'urlList' => array_values(array_column($send, 'url'))]);
         if (!is_string($payload) || !$host) {
-            indexnow_finish($snapshot, [], $skipped, [], 'invalid_payload');
+            indexnow_finish($snapshot, [], $skipped, [], 'invalid_payload', 0, $worker_key);
             return;
         }
         $response = wp_safe_remote_post(INDEXNOW_ENDPOINT, ['timeout' => 8, 'redirection' => 0,
             'limit_response_size' => 1024, 'headers' => ['Content-Type' => 'application/json; charset=utf-8'], 'body' => $payload]);
         $code = is_wp_error($response) ? 0 : (int) wp_remote_retrieve_response_code($response);
         if (in_array($code, [200, 202], true)) {
-            indexnow_finish($snapshot, $send, $skipped, [], (string) $code);
+            indexnow_finish($snapshot, $send, $skipped, [], (string) $code, 0, $worker_key);
         } elseif ($code === 0 || $code === 429 || $code >= 500) {
             $attempt = max(array_column($send, 'attempts'));
             indexnow_finish($snapshot, [], $skipped, $send, $code ? (string) $code : 'network_error',
-                indexnow_retry_delay((int) $attempt, $response));
+                indexnow_retry_delay((int) $attempt, $response), $worker_key);
         } else {
             // Permanent protocol errors require owner review, not a retry loop.
-            indexnow_finish($snapshot, [], $skipped, [], (string) $code);
+            indexnow_finish($snapshot, [], $skipped, [], (string) $code, 0, $worker_key);
         }
     });
     if (!$locked) {
@@ -439,9 +458,15 @@ function indexnow_dispatch(): void {
 
 function indexnow_clear_pending(): void {
     wp_clear_scheduled_hook(INDEXNOW_HOOK);
-    indexnow_lock('queue', static function () {
-        delete_option(INDEXNOW_STATE);
-    });
+    for ($i = 0; $i < 3; $i++) {
+        if (indexnow_lock('queue', static function () {
+            wp_cache_delete(INDEXNOW_STATE, 'options');
+            delete_option(INDEXNOW_STATE);
+        })) {
+            break;
+        }
+        usleep(10000);
+    }
 }
 
 function indexnow_settings_changed($old, $new, $option = null): void {

@@ -119,7 +119,42 @@ function business_hours($input): array {
         }
         $result[$day] = $clean;
     }
-    return $result;
+    // Overnight intervals spill into the following weekday. An explicit
+    // closed day or another interval overlapping the spill is contradictory.
+    // Omit both affected days rather than guessing which is authoritative.
+    $conflicts = [];
+    $days = business_days();
+    foreach ($days as $i => $day) {
+        $today = $result[$day] ?? [];
+        $next_day = $days[($i + 1) % 7];
+        $next = $result[$next_day] ?? [];
+        if (($today['mode'] ?? '') !== 'open' || !$next) {
+            continue;
+        }
+        $spill = 0;
+        foreach ([['opens', 'closes'], ['opens2', 'closes2']] as [$start, $end]) {
+            if (isset($today[$start], $today[$end])) {
+                [, $last] = business_time_range($today[$start], $today[$end]);
+                $spill = max($spill, $last - 1440);
+            }
+        }
+        if ($spill <= 0) {
+            continue;
+        }
+        $overlap = in_array($next['mode'], ['closed', 'all_day'], true);
+        if ($next['mode'] === 'open') {
+            foreach ([['opens', 'closes'], ['opens2', 'closes2']] as [$start, $end]) {
+                if (isset($next[$start], $next[$end])) {
+                    [$first] = business_time_range($next[$start], $next[$end]);
+                    $overlap = $overlap || $first < $spill;
+                }
+            }
+        }
+        if ($overlap) {
+            $conflicts[$day] = $conflicts[$next_day] = true;
+        }
+    }
+    return array_diff_key($result, $conflicts);
 }
 
 // Idempotent for both native form submissions and already-sanitized storage.
