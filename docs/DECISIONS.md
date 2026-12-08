@@ -64,6 +64,20 @@ Record owner-approved decisions here before implementation. Unapproved details r
 - Put social controls in a collapsed Social sharing section within the native SEO panel. Allow returning overrides to inherited values.
 - No social account connections, SDKs, tracking scripts or external requests. Preserve single metadata ownership and privacy rules.
 
+## Decision 07 — Structured data configuration
+
+**Status:** Approved by owner, 2026-12-08 (revised Option C+).
+
+- Generate accurate Schema.org JSON-LD server-side automatically with optional per-content overrides. Keep the Structured data section collapsed by default in the native SEO panel.
+- Maintain an extensive, searchable, categorized, expandable schema registry, rather than a fixed handful of types. Offer Automatic and None alongside supported explicit classifications.
+- Candidate catalogue: general pages (WebPage, AboutPage, ContactPage, CollectionPage, ProfilePage, FAQPage, SearchResultsPage); editorial (Article, BlogPosting, NewsArticle, TechArticle, ScholarlyArticle, Report); business (Organization, LocalBusiness, Corporation, ProfessionalService, Restaurant, Hotel, Store); commerce (Product, Service, Offer); people (Person, EmployeeRole, PerformingGroup); entertainment (Event, MusicEvent, MusicGroup, MusicAlbum, MusicRecording, Movie); education (Course, HowTo, LearningResource); food (Recipe, Menu); technology (SoftwareApplication, WebApplication, MobileApplication); media (VideoObject, ImageObject, AudioObject, PodcastEpisode); publications (Book, Review, CreativeWork); other (JobPosting, Place, TouristAttraction, Dataset).
+- The catalogue is a proposed development target, not a promise of complete support in v0.1.0. Expose a type only when its mapping, context, relevant properties, input controls and validation are implemented. Verify type names, inheritance and applicability against the Schema.org vocabulary.
+- Distinguish page classification from the entities described on the page, linking truthful site identity, page and applicable entities through stable IDs in one coherent graph. Support WebSite, site identity and applicable breadcrumbs as foundational nodes; do not invent hierarchy or breadcrumb content.
+- Dynamically expose only relevant properties for the selected type, inherit reliable WordPress data where possible, and validate context and values before emitting structured data. Never invent prices, reviews, ratings, authors, events or other facts. No arbitrary custom JSON-LD builder.
+- Avoid duplicate/conflicting structured data, especially from WooCommerce and other specialized providers. Respect privacy and protected content. No remote rendering requests.
+- Distinguish Schema.org validity from search-engine-specific rich-result eligibility. No promise of rich results, rankings or AI citations.
+- Exact initial supported catalogue and type-specific validation fixtures will be established before implementation.
+
 ## Next decision
 
-Decision 07 — Structured data configuration (pending owner approval).
+Decision 08 — Global administration settings (pending owner approval).
