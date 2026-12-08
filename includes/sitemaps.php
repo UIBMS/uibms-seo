@@ -1,0 +1,207 @@
+<?php
+namespace UIBMS\SEO;
+
+defined('ABSPATH') || exit;
+
+function public_types(): array {
+    return array_filter(get_post_types(['public' => true], 'objects'),
+        static fn($type) => eligible_type($type->name));
+}
+
+function public_taxonomies(): array {
+    return array_filter(get_taxonomies(['public' => true], 'objects'), static function ($tax) {
+        return is_taxonomy_viewable($tax) && (bool) array_intersect($tax->object_type, array_keys(public_types()));
+    });
+}
+
+function eligible_taxonomy(string $name): bool {
+    return isset(public_taxonomies()[$name]);
+}
+
+function sitemap_enabled($enabled): bool {
+    return (bool) $enabled && (!output_enabled() || (!empty(settings()['sitemap_enabled']) && get_option('blog_public')));
+}
+
+function sitemap_provider($provider, string $name) {
+    return output_enabled() && $name === 'users' && empty(settings()['sitemap_authors']) ? false : $provider;
+}
+
+function sitemap_types(array $types): array {
+    if (!output_enabled()) {
+        return $types;
+    }
+    return array_diff_key(array_intersect_key($types, public_types()), array_flip((array) settings()['sitemap_excluded_types']));
+}
+
+function sitemap_taxonomies(array $taxonomies): array {
+    if (!output_enabled()) {
+        return $taxonomies;
+    }
+    return array_diff_key(array_intersect_key($taxonomies, public_taxonomies()), array_flip((array) settings()['sitemap_excluded_taxonomies']));
+}
+
+// Combine query constraints with AND, including another plugin's OR group.
+function sitemap_exclude_meta(array $args, array $keys): array {
+    $query = ['relation' => 'AND'];
+    if (!empty($args['meta_query']) && is_array($args['meta_query'])) {
+        $query[] = $args['meta_query'];
+    }
+    foreach ($keys as $key => $value) {
+        $query[] = ['relation' => 'OR',
+            ['key' => $key, 'compare' => 'NOT EXISTS'],
+            ['key' => $key, 'value' => $value, 'compare' => '!=']];
+    }
+    $args['meta_query'] = $query;
+    return $args;
+}
+
+function sitemap_post_args(array $args, string $type): array {
+    if (!output_enabled()) {
+        return $args;
+    }
+    $args['has_password'] = false;
+    $args['post_status'] = ['publish'];
+    $args['update_post_meta_cache'] = true;
+    $args = sitemap_exclude_meta($args, ['_uibms_seo_index' => 'noindex', '_uibms_seo_sitemap_exclude' => '1']);
+    return $args;
+}
+
+function sitemap_term_args(array $args, string $taxonomy): array {
+    if (!output_enabled()) {
+        return $args;
+    }
+    $args['update_term_meta_cache'] = true;
+    return sitemap_exclude_meta($args, ['_uibms_seo_index' => 'noindex', '_uibms_seo_sitemap_exclude' => '1']);
+}
+
+function sitemap_page_size($limit, string $object_type): int {
+    // Limit XML growth only when using the image extension; preserve smaller native limits.
+    return output_enabled() && $object_type === 'post' && !empty(settings()['sitemap_images'])
+        ? min((int) $limit, 500) : (int) $limit;
+}
+
+function sitemap_image_urls(\WP_Post $post): array {
+    if (!public_post($post) || empty(settings()['sitemap_images'])) {
+        return [];
+    }
+    $urls = [];
+    $featured = public_image((int) get_post_thumbnail_id($post));
+    if ($featured) {
+        $urls[] = $featured['url'];
+    }
+    if (class_exists('\WP_HTML_Tag_Processor')) {
+        // Stored static content only: no shortcode execution, HTTP probes or rendering.
+        $html = new \WP_HTML_Tag_Processor($post->post_content);
+        while (count($urls) < 20 && $html->next_tag('IMG')) {
+            $value = $html->get_attribute('src');
+            if (!is_string($value)) {
+                continue;
+            }
+            if (str_starts_with($value, '/') && !str_starts_with($value, '//')) {
+                // Root-relative images resolve against the public origin, not a subdirectory.
+                $origin = wp_parse_url(home_url('/'));
+                if (!empty($origin['scheme']) && !empty($origin['host'])) {
+                    $value = $origin['scheme'] . '://' . $origin['host'] . (isset($origin['port']) ? ':' . $origin['port'] : '') . $value;
+                }
+            }
+            $url = absolute_url($value);
+            if ($url && strlen($url) <= 2048 && !in_array($url, $urls, true)) {
+                $urls[] = $url;
+            }
+        }
+    }
+    return array_slice(array_values(array_unique(array_filter($urls, static fn($url) => strlen($url) <= 2048))), 0, 20);
+}
+
+function sitemap_entry(array $entry, \WP_Post $post, string $type): array {
+    if (!output_enabled() || !using_native_extension()) {
+        return $entry;
+    }
+    $canonical = absolute_url(get_post_meta($post->ID, '_uibms_seo_canonical', true));
+    $loc = absolute_url($entry['loc'] ?? '');
+    if (!public_post($post) || !$loc || ($canonical && $canonical !== $loc)
+        || get_post_meta($post->ID, '_uibms_seo_index', true) === 'noindex'
+        || get_post_meta($post->ID, '_uibms_seo_sitemap_exclude', true) === '1'
+        || apply_filters('uibms_seo_known_redirect', false, $loc, $post)) {
+        $entry['_uibms_exclude'] = true;
+        return $entry;
+    }
+    $entry['_uibms_images'] = sitemap_image_urls($post);
+    return $entry;
+}
+
+function sitemap_term_entry(array $entry, \WP_Term $term, string $taxonomy): array {
+    if (!output_enabled() || !using_native_extension()) {
+        return $entry;
+    }
+    $loc = absolute_url($entry['loc'] ?? '');
+    $canonical = absolute_url(get_term_meta($term->term_id, '_uibms_seo_canonical', true));
+    if (!$loc || ($canonical && $canonical !== $loc)
+        || get_term_meta($term->term_id, '_uibms_seo_index', true) === 'noindex'
+        || get_term_meta($term->term_id, '_uibms_seo_sitemap_exclude', true) === '1'
+        || apply_filters('uibms_seo_known_redirect', false, $loc, $term)) {
+        $entry['_uibms_exclude'] = true;
+    }
+    return $entry;
+}
+
+function sitemap_home_entry(array $entry): array {
+    if (output_enabled() && using_native_extension() && apply_filters('uibms_seo_known_redirect', false, $entry['loc'] ?? '', null)) {
+        $entry['_uibms_exclude'] = true;
+    }
+    return $entry;
+}
+
+function using_native_extension(): bool {
+    return isset($GLOBALS['wp_sitemaps']->renderer) && $GLOBALS['wp_sitemaps']->renderer instanceof Image_Sitemap_Renderer;
+}
+
+function install_sitemap_renderer(): void {
+    // Replace only the exact core renderer, on sitemap requests only. Leave
+    // third-party providers, rewrite rules, indexing and stylesheet handling intact.
+    if (!output_enabled() || !get_option('blog_public') || empty(settings()['sitemap_enabled'])
+        || !in_array(get_query_var('sitemap'), ['posts', 'taxonomies'], true)) {
+        return;
+    }
+    $server = wp_sitemaps_get_server();
+    if (get_class($server->renderer) !== 'WP_Sitemaps_Renderer') {
+        return;
+    }
+    $provider = $server->registry->get_provider(get_query_var('sitemap'));
+    if (!$provider || !in_array(get_class($provider), ['WP_Sitemaps_Posts', 'WP_Sitemaps_Taxonomies'], true)) {
+        return;
+    }
+    require_once __DIR__ . '/sitemap-renderer.php';
+    $server->renderer = new Image_Sitemap_Renderer();
+}
+
+function legacy_sitemap_alias(): void {
+    if (!output_enabled() || !get_option('blog_public') || !is_404() || !empty($_SERVER['QUERY_STRING'])
+        || !in_array($_SERVER['REQUEST_METHOD'] ?? '', ['GET', 'HEAD'], true)) {
+        return;
+    }
+    $expected = wp_parse_url(home_url('/sitemap_index.xml'), PHP_URL_PATH);
+    $actual = wp_parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+    if ($expected !== $actual || !wp_sitemaps_get_server()->sitemaps_enabled()) {
+        return;
+    }
+    // Preserve a previously submitted Rank Math/Yoast index URL without
+    // intercepting an existing endpoint or redirect owned by another plugin.
+    wp_safe_redirect(wp_sitemaps_get_server()->index->get_index_url(), 301, 'UIBMS SEO');
+    exit;
+}
+
+function register_sitemap_hooks(): void {
+    add_filter('wp_sitemaps_enabled', __NAMESPACE__ . '\sitemap_enabled', 99);
+    add_filter('wp_sitemaps_add_provider', __NAMESPACE__ . '\sitemap_provider', 99, 2);
+    add_filter('wp_sitemaps_post_types', __NAMESPACE__ . '\sitemap_types', 99);
+    add_filter('wp_sitemaps_taxonomies', __NAMESPACE__ . '\sitemap_taxonomies', 99);
+    add_filter('wp_sitemaps_posts_query_args', __NAMESPACE__ . '\sitemap_post_args', 99, 2);
+    add_filter('wp_sitemaps_taxonomies_query_args', __NAMESPACE__ . '\sitemap_term_args', 99, 2);
+    add_filter('wp_sitemaps_max_urls', __NAMESPACE__ . '\sitemap_page_size', 99, 2);
+    add_filter('wp_sitemaps_posts_entry', __NAMESPACE__ . '\sitemap_entry', 99, 3);
+    add_filter('wp_sitemaps_taxonomies_entry', __NAMESPACE__ . '\sitemap_term_entry', 99, 3);
+    add_filter('wp_sitemaps_posts_show_on_front_entry', __NAMESPACE__ . '\sitemap_home_entry', 99);
+    add_action('template_redirect', __NAMESPACE__ . '\install_sitemap_renderer', 9);
+    add_action('template_redirect', __NAMESPACE__ . '\legacy_sitemap_alias', 20);
+}
