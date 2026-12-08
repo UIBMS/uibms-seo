@@ -1,0 +1,349 @@
+<?php
+namespace UIBMS\SEO;
+
+defined('ABSPATH') || exit;
+
+// Only registered, implemented types can be selected. A new type requires
+// a mapping, a contextual validator and a release fixture.
+function schema_registry(): array {
+    $pages = __('General pages', 'uibms-seo');
+    $editorial = __('Editorial', 'uibms-seo');
+    $business = __('Business & people', 'uibms-seo');
+    $commerce = __('Commerce', 'uibms-seo');
+    $technology = __('Technology & publications', 'uibms-seo');
+    $registry = [];
+    foreach (['WebPage', 'AboutPage', 'ContactPage', 'CollectionPage'] as $type) {
+        $registry[$type] = ['group' => $pages, 'kind' => 'page', 'fields' => []];
+    }
+    foreach (['Article', 'BlogPosting', 'NewsArticle', 'TechArticle', 'ScholarlyArticle', 'Report'] as $type) {
+        $registry[$type] = ['group' => $editorial, 'kind' => 'article', 'fields' => []];
+    }
+    foreach ([
+        'Organization' => [$business, ['name', 'url']],
+        'Person' => [$business, ['name', 'url', 'job_title']],
+        'LocalBusiness' => [$business, ['name', 'url', 'telephone', 'address']],
+        'Corporation' => [$business, ['name', 'url']],
+        'ProfessionalService' => [$business, ['name', 'url', 'telephone', 'address']],
+        'Service' => [$commerce, ['name', 'service_type', 'area_served']],
+        'Product' => [$commerce, ['name', 'brand', 'sku']],
+        'SoftwareApplication' => [$technology, ['name', 'operating_system', 'application_category']],
+        'WebApplication' => [$technology, ['name', 'operating_system', 'application_category']],
+        'MobileApplication' => [$technology, ['name', 'operating_system', 'application_category']],
+        'Book' => [$technology, ['name', 'creator', 'isbn']],
+    ] as $type => [$group, $fields]) {
+        $registry[$type] = ['group' => $group, 'kind' => 'entity', 'fields' => $fields];
+    }
+    return $registry;
+}
+
+function schema_properties(): array {
+    return [
+        'name' => ['label' => __('Entity name', 'uibms-seo'), 'kind' => 'text', 'property' => 'name'],
+        'url' => ['label' => __('Entity website', 'uibms-seo'), 'kind' => 'url', 'property' => 'url'],
+        'job_title' => ['label' => __('Job title', 'uibms-seo'), 'kind' => 'text', 'property' => 'jobTitle'],
+        'telephone' => ['label' => __('Public telephone', 'uibms-seo'), 'kind' => 'text', 'property' => 'telephone'],
+        'address' => ['label' => __('Public address', 'uibms-seo'), 'kind' => 'text', 'property' => 'address'],
+        'service_type' => ['label' => __('Service type', 'uibms-seo'), 'kind' => 'text', 'property' => 'serviceType'],
+        'area_served' => ['label' => __('Service area', 'uibms-seo'), 'kind' => 'text', 'property' => 'areaServed'],
+        'brand' => ['label' => __('Brand', 'uibms-seo'), 'kind' => 'text', 'property' => 'brand'],
+        'sku' => ['label' => __('SKU', 'uibms-seo'), 'kind' => 'text', 'property' => 'sku'],
+        'operating_system' => ['label' => __('Operating system', 'uibms-seo'), 'kind' => 'text', 'property' => 'operatingSystem'],
+        'application_category' => ['label' => __('Application category', 'uibms-seo'), 'kind' => 'text', 'property' => 'applicationCategory'],
+        'creator' => ['label' => __('Author name', 'uibms-seo'), 'kind' => 'text', 'property' => 'author'],
+        'isbn' => ['label' => __('ISBN', 'uibms-seo'), 'kind' => 'text', 'property' => 'isbn'],
+    ];
+}
+
+function schema_fields(): array {
+    $fields = ['_uibms_seo_schema_type' => 'schema_type'];
+    foreach (schema_properties() as $key => $property) {
+        $fields['_uibms_seo_schema_' . $key] = $property['kind'];
+    }
+    return $fields;
+}
+
+function schema_type_value($value): string {
+    return is_string($value) && ($value === 'none' || isset(schema_registry()[$value])) ? $value : '';
+}
+
+function schema_type_for_post(\WP_Post $post, array $meta): string {
+    $value = schema_type_value($meta['_uibms_seo_schema_type'] ?? '');
+    if ($value !== '') {
+        return $value;
+    }
+    $defaults = (array) settings()['schema_defaults'];
+    $configured = schema_type_value($defaults[$post->post_type] ?? '');
+    return $configured !== '' ? $configured : ($post->post_type === 'post' ? 'BlogPosting' : 'WebPage');
+}
+
+function schema_ui_config(): array {
+    return ['types' => schema_registry(), 'properties' => schema_properties(), 'defaults' => (array) settings()['schema_defaults']];
+}
+
+function schema_site_nodes(): array {
+    $base = home_url('/');
+    if (!absolute_url($base)) {
+        return [];
+    }
+    $site = ['@type' => 'WebSite', '@id' => $base . '#website', 'url' => $base];
+    $name = plain(get_bloginfo('name', 'raw'));
+    if ($name !== '') {
+        $site['name'] = $name;
+    }
+    $options = settings();
+    $type = $options['identity_type'];
+    $nodes = [];
+    // Do not guess whether a website represents a person or organization.
+    if (in_array($type, ['Person', 'Organization'], true)) {
+        $identity_name = plain($options['identity_name']) ?: $name;
+        if ($identity_name !== '') {
+            $identity = ['@type' => $type, '@id' => $base . '#identity', 'name' => $identity_name, 'url' => $base];
+            $image = public_image((int) $options['identity_image']);
+            if ($image) {
+                $identity[$type === 'Organization' ? 'logo' : 'image'] = $image['url'];
+            }
+            $site['publisher'] = ['@id' => $identity['@id']];
+            $nodes[] = $identity;
+        }
+    }
+    array_unshift($nodes, $site);
+    return $nodes;
+}
+
+function schema_context_url(): string {
+    $post = current_post();
+    if ($post && is_singular()) {
+        return absolute_url((string) wp_get_canonical_url($post));
+    }
+    if ($post && is_home()) {
+        $data = current_metadata();
+        return absolute_url($data['canonical'] ?: (string) get_permalink($post));
+    }
+    if (is_home() && is_front_page()) {
+        return absolute_url(home_url('/'));
+    }
+    return archive_url();
+}
+
+function schema_entity_node(string $type, string $url, \WP_Post $post, array $meta, array $data): ?array {
+    $entry = schema_registry()[$type] ?? null;
+    if (!$entry || $entry['kind'] !== 'entity') {
+        return null;
+    }
+    // WooCommerce owns its product entities. More specialized providers can opt out.
+    if (($type === 'Product' && $post->post_type === 'product' && class_exists('\WooCommerce'))
+        || !apply_filters('uibms_seo_schema_entity_enabled', true, $type, $post)) {
+        return null;
+    }
+    $name = plain($meta['_uibms_seo_schema_name'] ?? '');
+    if ($name === '') {
+        $name = plain($post->post_title);
+    }
+    if ($name === '') {
+        return null;
+    }
+    $node = ['@type' => $type, '@id' => $url . '#entity', 'name' => $name];
+    if ($data['description'] !== '') {
+        $node['description'] = $data['description'];
+    }
+    foreach ($entry['fields'] as $field) {
+        if ($field === 'name') {
+            continue;
+        }
+        $definition = schema_properties()[$field];
+        $value = sanitize_value($definition['kind'], $meta['_uibms_seo_schema_' . $field] ?? '');
+        if ($value === '') {
+            continue;
+        }
+        // Avoid fabricating structured entities: a brand and author can be
+        // represented by their supplied names, with no invented identifier.
+        if ($field === 'brand') {
+            $value = ['@type' => 'Brand', 'name' => $value];
+        } elseif ($field === 'creator') {
+            $value = ['@type' => 'Person', 'name' => $value];
+        } elseif ($field === 'isbn') {
+            if (!valid_isbn($value)) {
+                continue;
+            }
+        }
+        $node[$definition['property']] = $value;
+    }
+    // A named local business without an actual address should not be asserted.
+    if (in_array($type, ['LocalBusiness', 'ProfessionalService'], true) && empty($node['address'])) {
+        return null;
+    }
+    return $node;
+}
+
+function valid_isbn(string $value): bool {
+    $isbn = strtoupper(preg_replace('/[\s-]+/', '', $value));
+    if (preg_match('/^\d{13}$/', $isbn)) {
+        $sum = 0;
+        for ($i = 0; $i < 13; $i++) {
+            $sum += (int) $isbn[$i] * ($i % 2 === 0 ? 1 : 3);
+        }
+        return $sum % 10 === 0;
+    }
+    if (preg_match('/^\d{9}[\dX]$/', $isbn)) {
+        $sum = 0;
+        for ($i = 0; $i < 10; $i++) {
+            $sum += ($isbn[$i] === 'X' ? 10 : (int) $isbn[$i]) * (10 - $i);
+        }
+        return $sum % 11 === 0;
+    }
+    return false;
+}
+
+function schema_article_node(string $type, string $url, \WP_Post $post, array $data): ?array {
+    $headline = plain($post->post_title);
+    if ($headline === '') {
+        return null;
+    }
+    $node = ['@type' => $type, '@id' => $url . '#article', 'headline' => $headline,
+        'mainEntityOfPage' => ['@id' => $url . '#webpage']];
+    if ($data['description'] !== '') {
+        $node['description'] = $data['description'];
+    }
+    foreach (['datePublished' => $post->post_date_gmt, 'dateModified' => $post->post_modified_gmt] as $property => $value) {
+        if ($value && $value !== '0000-00-00 00:00:00') {
+            $timestamp = strtotime($value . ' UTC');
+            if ($timestamp !== false) {
+                $node[$property] = gmdate(DATE_W3C, $timestamp);
+            }
+        }
+    }
+    $author = get_userdata((int) $post->post_author);
+    if ($author && plain($author->display_name) !== '') {
+        // Only the public display name; no email, login or private account data.
+        $node['author'] = ['@type' => 'Person', 'name' => plain($author->display_name)];
+    }
+    $image = public_image((int) get_post_thumbnail_id($post));
+    if ($image) {
+        $node['image'] = $image['url'];
+    }
+    $identity = settings()['identity_type'];
+    if (in_array($identity, ['Organization', 'Person'], true) && (plain(settings()['identity_name']) !== '' || plain(get_bloginfo('name', 'raw')) !== '')) {
+        $node['publisher'] = ['@id' => home_url('/') . '#identity'];
+    }
+    return $node;
+}
+
+function schema_breadcrumb_node(string $url, $context): ?array {
+    // WordPress core does not render breadcrumbs. Integrators may provide the
+    // actual visible breadcrumb trail, never an invented hierarchy.
+    $trail = apply_filters('uibms_seo_visible_breadcrumbs', [], $context);
+    if (!is_array($trail) || count($trail) < 2) {
+        return null;
+    }
+    $items = [];
+    foreach (array_values($trail) as $position => $crumb) {
+        if (!is_array($crumb)) {
+            return null;
+        }
+        $name = plain($crumb['name'] ?? '');
+        $item = absolute_url($crumb['url'] ?? '');
+        if (!$name || !$item) {
+            return null;
+        }
+        $items[] = ['@type' => 'ListItem', 'position' => $position + 1, 'name' => $name, 'item' => $item];
+    }
+    return ['@type' => 'BreadcrumbList', '@id' => $url . '#breadcrumb', 'itemListElement' => $items];
+}
+
+function schema_graph(): array {
+    if (!output_enabled() || empty(settings()['schema_enabled']) || !frontend_context() || paginated()
+        || !apply_filters('uibms_seo_schema_enabled', true)) {
+        return [];
+    }
+    $post = current_post();
+    // Never use a protected singular/posts page as an archive fallback.
+    if (!$post && (is_singular() || (is_home() && !is_front_page()))) {
+        return [];
+    }
+    $url = schema_context_url();
+    if (!$url) {
+        return [];
+    }
+    $data = current_metadata();
+    if (!empty($data['noindex'])) {
+        return [];
+    }
+    // Non-self canonicals describe another page. Avoid claiming its identity.
+    $actual = $post ? absolute_url((string) get_permalink($post)) : (is_home() ? absolute_url(home_url('/')) : archive_url(false));
+    if ($actual && $url !== $actual) {
+        return [];
+    }
+    $nodes = schema_site_nodes();
+    if (!$nodes) {
+        return [];
+    }
+    $meta = $post ? read_meta($post->ID) : [];
+    $selected = $post ? schema_type_for_post($post, $meta) : (is_archive() || is_home() ? 'CollectionPage' : 'WebPage');
+    if ($selected === 'none') {
+        return $nodes;
+    }
+    $registry = schema_registry();
+    $entry = $registry[$selected] ?? $registry['WebPage'];
+    $page = ['@type' => $entry['kind'] === 'page' ? $selected : 'WebPage',
+        '@id' => $url . '#webpage', 'url' => $url,
+        'isPartOf' => ['@id' => home_url('/') . '#website']];
+    $name = $post ? plain($post->post_title) : plain(wp_get_document_title());
+    if ($name !== '') {
+        $page['name'] = $name;
+    }
+    if (!empty($data['description'])) {
+        $page['description'] = $data['description'];
+    }
+    $language = str_replace('_', '-', get_bloginfo('language'));
+    if ($language !== '') {
+        $page['inLanguage'] = $language;
+    }
+    if ($post && $entry['kind'] !== 'page') {
+        $entity = $entry['kind'] === 'article'
+            ? schema_article_node($selected, $url, $post, $data)
+            : schema_entity_node($selected, $url, $post, $meta, $data);
+        if ($entity) {
+            $page['mainEntity'] = ['@id' => $entity['@id']];
+            $nodes[] = $entity;
+        }
+    }
+    $breadcrumb = schema_breadcrumb_node($url, $post ?: get_queried_object());
+    if ($breadcrumb) {
+        $page['breadcrumb'] = ['@id' => $breadcrumb['@id']];
+        $nodes[] = $breadcrumb;
+    }
+    $nodes[] = $page;
+    return $nodes;
+}
+
+function render_schema(): void {
+    $nodes = schema_graph();
+    if (!$nodes) {
+        return;
+    }
+    $json = wp_json_encode(['@context' => 'https://schema.org', '@graph' => $nodes],
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    if (is_string($json)) {
+        // JSON_HEX_TAG prevents a literal closing script tag in user-supplied values.
+        echo "\n<script type=\"application/ld+json\">" . $json . "</script>\n";
+    }
+}
+
+function render_verification(): void {
+    // Verification is deliberately global, but never emitted on private sites.
+    if (!output_enabled() || !get_option('blog_public') || !frontend_context() || !is_front_page()) {
+        return;
+    }
+    foreach (verification_providers() as $key => $name) {
+        $value = sanitize_verification(settings()['verification'][$key] ?? '');
+        meta_tag('name', $name, $value);
+    }
+}
+
+function verification_providers(): array {
+    return ['google' => 'google-site-verification', 'bing' => 'msvalidate.01', 'yandex' => 'yandex-verification', 'baidu' => 'baidu-site-verification'];
+}
+
+function sanitize_verification($value): string {
+    return is_string($value) && preg_match('/^[A-Za-z0-9._=-]{1,256}$/D', trim($value)) ? trim($value) : '';
+}
