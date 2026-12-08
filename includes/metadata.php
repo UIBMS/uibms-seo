@@ -22,6 +22,11 @@ function defaults(): array {
         'identity_name' => '',
         'identity_image' => 0,
         'verification' => [],
+        'crawler_categories' => ['traditional' => 'allow', 'ai_search' => 'allow', 'training' => 'inherit'],
+        'crawler_overrides' => [],
+        'indexnow_enabled' => false,
+        'indexnow_key' => '',
+        'llms_enabled' => false,
     ];
 }
 

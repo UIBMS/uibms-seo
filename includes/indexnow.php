@@ -1,0 +1,485 @@
+<?php
+namespace UIBMS\SEO;
+
+defined('ABSPATH') || exit;
+
+const INDEXNOW_STATE = 'uibms_seo_indexnow_state';
+const INDEXNOW_HOOK = 'uibms_seo_indexnow_dispatch';
+const INDEXNOW_ENDPOINT = 'https://api.indexnow.org/indexnow';
+const INDEXNOW_QUEUE_LIMIT = 250;
+const INDEXNOW_BATCH_LIMIT = 25;
+
+function indexnow_key_value($key): string {
+    return is_string($key) && preg_match('/^[A-Za-z0-9-]{8,128}$/D', $key) ? $key : '';
+}
+
+function indexnow_key(): string {
+    return indexnow_key_value(settings()['indexnow_key'] ?? '');
+}
+
+function indexnow_active(): bool {
+    return !empty(settings()['indexnow_enabled']) && indexnow_key() !== '' && discovery_active();
+}
+
+function indexnow_state(): array {
+    $stored = get_option(INDEXNOW_STATE, []);
+    return array_replace(['queue' => [], 'recent' => [], 'last' => [], 'not_before' => 0, 'dropped' => 0],
+        is_array($stored) ? $stored : []);
+}
+
+// Use a short, site-scoped database advisory mutex for the native option queue.
+// No custom tables, filesystem locks or external dependency. MySQL/MariaDB
+// release advisory locks when their connection closes, even after a fatal error.
+function indexnow_lock(string $scope, callable $callback): bool {
+    global $wpdb;
+    $name = 'uibms-seo-' . md5(DB_NAME . ':' . $wpdb->prefix . ':' . $scope);
+    if ((string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', $name)) !== '1') {
+        return false;
+    }
+    try {
+        $callback();
+    } finally {
+        $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $name));
+    }
+    return true;
+}
+
+function indexnow_change_state(callable $change): bool {
+    return indexnow_lock('queue', static function () use ($change) {
+        // Refresh the small non-autoloaded option after obtaining the mutex.
+        wp_cache_delete(INDEXNOW_STATE, 'options');
+        wp_cache_delete('notoptions', 'options');
+        $state = indexnow_state();
+        $change($state);
+        update_option(INDEXNOW_STATE, $state, false);
+    });
+}
+
+function indexnow_schedule(int $when = 0): void {
+    if (!indexnow_active() || wp_next_scheduled(INDEXNOW_HOOK)) {
+        return;
+    }
+    $state = indexnow_state();
+    if (empty($state['queue'])) {
+        return;
+    }
+    wp_schedule_single_event(max(time() + 120, $when, (int) $state['not_before']), INDEXNOW_HOOK);
+}
+
+function indexnow_fingerprint(\WP_Post $post, string $url): string {
+    $meta = [];
+    foreach (fields() as $key => $kind) {
+        $meta[$key] = get_post_meta($post->ID, $key, true);
+    }
+    $meta['_thumbnail_id'] = get_post_thumbnail_id($post);
+    return hash('sha256', serialize([$url, $post->post_title, $post->post_excerpt, $post->post_content, $post->post_name, $post->post_parent, $post->post_author, $meta]));
+}
+
+function indexnow_enqueue(int $id, string $url, string $kind, string $fingerprint): void {
+    if (!indexnow_active() || discovery_url($url) !== $url || !in_array($kind, ['changed', 'retired'], true)) {
+        return;
+    }
+    $hash = hash('sha256', $url);
+    $now = time();
+    $change = static function (array &$state) use ($hash, $id, $url, $kind, $fingerprint, $now) {
+        $old = $state['queue'][$hash] ?? [];
+        $recent = $state['recent'][$hash] ?? [];
+        if (($old['fingerprint'] ?? '') === $fingerprint && ($old['kind'] ?? '') === $kind) {
+            return;
+        }
+        // Recent accepted identical content does not need another notification.
+        if (!$old && ($recent['fingerprint'] ?? '') === $fingerprint && ($recent['kind'] ?? '') === $kind
+            && $now - (int) ($recent['time'] ?? 0) < DAY_IN_SECONDS) {
+            return;
+        }
+        unset($state['queue'][$hash]);
+        $state['queue'][$hash] = [
+            'id' => $id, 'url' => $url, 'kind' => $kind, 'fingerprint' => $fingerprint,
+            'token' => wp_generate_uuid4(), 'created' => $now, 'attempts' => 0,
+        ];
+        while (count($state['queue']) > INDEXNOW_QUEUE_LIMIT) {
+            array_shift($state['queue']);
+            $state['dropped']++;
+        }
+    };
+    // Small bounded contention retry only on content mutations, never while
+    // rendering HTML or discovery files. The queue is best-effort.
+    for ($i = 0; $i < 3; $i++) {
+        if (indexnow_change_state($change)) {
+            indexnow_schedule();
+            return;
+        }
+        usleep(10000);
+    }
+}
+
+function indexnow_previous(int $id, ?array $value = null, bool $take = false): ?array {
+    static $previous = [];
+    if ($value !== null) {
+        $previous[$id] = $value;
+        return $value;
+    }
+    $result = $previous[$id] ?? null;
+    if ($take) {
+        unset($previous[$id]);
+    }
+    return $result;
+}
+
+function indexnow_capture_before(int $id): void {
+    if (!indexnow_active()) {
+        return;
+    }
+    indexnow_previous($id, null, true);
+    $post = get_post($id);
+    $url = discovery_post_url($post);
+    if ($url) {
+        indexnow_previous($id, ['url' => $url, 'fingerprint' => indexnow_fingerprint($post, $url)]);
+    }
+}
+
+function indexnow_after_post(int $id, \WP_Post $post, bool $update, $before = null): void {
+    if (!indexnow_active() || wp_is_post_revision($id) || wp_is_post_autosave($id)) {
+        return;
+    }
+    $old = indexnow_previous($id, null, true);
+    $url = discovery_post_url($post);
+    if ($url) {
+        $fingerprint = indexnow_fingerprint($post, $url);
+        if (!$old || $old['url'] !== $url || $old['fingerprint'] !== $fingerprint) {
+            indexnow_enqueue($id, $url, 'changed', $fingerprint);
+        }
+    }
+    // Old public addresses only. Never queue a new private/protected URL or
+    // a visibility downgrade to private/draft/password-protected content.
+    if ($old && $old['url'] !== $url && ($post->post_status === 'trash' || $url !== '')) {
+        indexnow_enqueue($id, $old['url'], 'retired', hash('sha256', 'retired:' . $old['url']));
+    }
+}
+
+function indexnow_before_delete(int $id, \WP_Post $post): void {
+    indexnow_capture_before($id);
+}
+
+function indexnow_after_delete(int $id, $post = null): void {
+    $old = indexnow_previous($id, null, true);
+    if ($old && indexnow_active()) {
+        indexnow_enqueue($id, $old['url'], 'retired', hash('sha256', 'retired:' . $old['url']));
+    }
+}
+
+function indexnow_meta_changed($meta_id, int $id, string $key, $value = null): void {
+    if (!indexnow_active() || (!str_starts_with($key, '_uibms_seo_') && $key !== '_thumbnail_id')
+        || wp_is_post_revision($id) || wp_is_post_autosave($id)) {
+        return;
+    }
+    $post = get_post($id);
+    $url = discovery_post_url($post);
+    if ($url) {
+        indexnow_enqueue($id, $url, 'changed', indexnow_fingerprint($post, $url));
+    }
+}
+
+function indexnow_robots_url(): string {
+    $home = wp_parse_url(home_url('/'));
+    if (!is_array($home) || empty($home['scheme']) || empty($home['host'])) {
+        return '';
+    }
+    $host = $home['host'];
+    return $home['scheme'] . '://' . $host . (isset($home['port']) ? ':' . $home['port'] : '') . '/robots.txt';
+}
+
+function indexnow_fetch(string $url, int $limit) {
+    return wp_safe_remote_get($url, ['timeout' => 5, 'redirection' => 0, 'limit_response_size' => $limit,
+        'headers' => ['Accept' => 'text/plain, */*;q=0.1']]);
+}
+
+function indexnow_preflight(): array {
+    $key = indexnow_key();
+    $location = home_url('/' . $key . '.txt');
+    if (!indexnow_active() || !$key || !discovery_url($location)) {
+        return ['error' => 'key_unavailable'];
+    }
+    // Same-origin verification takes place only inside the opt-in worker.
+    $response = indexnow_fetch($location, 512);
+    if (is_wp_error($response) || (int) wp_remote_retrieve_response_code($response) !== 200
+        || wp_remote_retrieve_body($response) !== $key) {
+        return ['error' => 'key_unreachable'];
+    }
+    $robots_url = indexnow_robots_url();
+    if (!$robots_url) {
+        return ['error' => 'robots_unavailable'];
+    }
+    $response = indexnow_fetch($robots_url, 500 * 1024 + 1);
+    if (is_wp_error($response)) {
+        return ['error' => 'robots_unavailable'];
+    }
+    $status = (int) wp_remote_retrieve_response_code($response);
+    $robots = in_array($status, [404, 410], true) ? '' : wp_remote_retrieve_body($response);
+    if ((!in_array($status, [200, 404, 410], true)) || robots_groups($robots) === null) {
+        return ['error' => 'robots_unavailable'];
+    }
+    $agents = ['bingbot', 'YandexBot'];
+    if (robots_disallows_url($robots, $location, $agents)) {
+        return ['error' => 'key_blocked'];
+    }
+    return ['key' => $key, 'location' => $location, 'robots' => $robots];
+}
+
+function indexnow_candidate(array $item): bool {
+    $url = discovery_url($item['url'] ?? '');
+    if (!$url || $url !== $item['url'] || time() - (int) ($item['created'] ?? 0) > DAY_IN_SECONDS) {
+        return false;
+    }
+    $id = (int) ($item['id'] ?? 0);
+    $post = $id > 0 ? get_post($id) : null;
+    if (($item['kind'] ?? '') === 'changed') {
+        return discovery_post_url($post) === $url;
+    }
+    if (($item['kind'] ?? '') !== 'retired') {
+        return false;
+    }
+    if ($post && ($post->post_password !== '' || !in_array($post->post_status, ['publish', 'trash'], true))) {
+        return false;
+    }
+    $current = $post ? discovery_post_url($post) : '';
+    if ($post && $post->post_status === 'publish' && (!$current || $current === $url)) {
+        return false;
+    }
+    // Do not notify about a URL that has been reassigned to another post.
+    $resolved = url_to_postid($url);
+    return !$resolved || $resolved === $id;
+}
+
+function indexnow_retired_verified(array $item): bool {
+    // Deletion and move notifications need an actual old public URL which
+    // now returns 404/410 or redirects to that post's new eligible address.
+    // Do not follow redirects or disclose unexpected/private destinations.
+    $response = wp_safe_remote_head($item['url'], ['timeout' => 3, 'redirection' => 0]);
+    if (is_wp_error($response)) {
+        return false;
+    }
+    $status = (int) wp_remote_retrieve_response_code($response);
+    if (in_array($status, [404, 410], true)) {
+        return true;
+    }
+    if (!in_array($status, [301, 302, 307, 308], true)) {
+        return false;
+    }
+    $destination = wp_remote_retrieve_header($response, 'location');
+    $post = get_post((int) $item['id']);
+    $current = discovery_post_url($post);
+    return $current !== '' && is_string($destination) && discovery_url($destination) === $current;
+}
+
+function indexnow_retry_delay(int $attempt, $response = null): int {
+    $delay = [600, 1800, 3600][min(2, max(0, $attempt))];
+    if (is_array($response)) {
+        $retry = wp_remote_retrieve_header($response, 'retry-after');
+        if (is_string($retry) && $retry !== '') {
+            $seconds = ctype_digit($retry) ? (int) $retry : (int) strtotime($retry) - time();
+            $delay = max($delay, min(DAY_IN_SECONDS, max(0, $seconds)));
+        }
+    }
+    return $delay;
+}
+
+/**
+ * Reconcile a worker snapshot under the short queue mutex. A concurrent
+ * edit replaces the token; never remove a newer queued edit by accident.
+ */
+function indexnow_finish(array $snapshot, array $accepted, array $skipped, array $retry, string $status, int $delay = 0): void {
+    $change = static function (array &$state) use ($snapshot, $accepted, $skipped, $retry, $status, $delay) {
+        $now = time();
+        foreach ($snapshot as $hash => $item) {
+            $current = $state['queue'][$hash] ?? [];
+            if (($current['token'] ?? '') !== ($item['token'] ?? '')) {
+                continue;
+            }
+            if (isset($retry[$hash]) && (int) $current['attempts'] < 2 && $now - (int) $current['created'] < DAY_IN_SECONDS) {
+                $state['queue'][$hash]['attempts']++;
+                continue;
+            }
+            unset($state['queue'][$hash]);
+            if (isset($accepted[$hash])) {
+                unset($state['recent'][$hash]);
+                $state['recent'][$hash] = ['fingerprint' => $item['fingerprint'], 'kind' => $item['kind'], 'time' => $now];
+            } elseif (!isset($skipped[$hash])) {
+                $state['dropped']++;
+            }
+        }
+        while (count($state['recent']) > INDEXNOW_QUEUE_LIMIT) {
+            array_shift($state['recent']);
+        }
+        $state['last'] = ['time' => $now, 'status' => $status, 'accepted' => count($accepted), 'skipped' => count($skipped)];
+        $state['not_before'] = $state['queue'] && $delay > 0 ? $now + $delay : 0;
+    };
+    for ($i = 0; $i < 3; $i++) {
+        if (indexnow_change_state($change)) {
+            break;
+        }
+        usleep(10000);
+    }
+    indexnow_schedule(time() + $delay);
+}
+
+function indexnow_dispatch(): void {
+    // Even if a third party invokes the action manually during a page request,
+    // the external transport cannot run outside a WordPress cron context.
+    if (!wp_doing_cron()) {
+        return;
+    }
+    if (!indexnow_active()) {
+        indexnow_clear_pending();
+        return;
+    }
+    $locked = indexnow_lock('worker', static function () {
+        $state = indexnow_state();
+        if (empty($state['queue'])) {
+            return;
+        }
+        if ((int) $state['not_before'] > time()) {
+            indexnow_schedule((int) $state['not_before']);
+            return;
+        }
+        $snapshot = array_slice($state['queue'], 0, INDEXNOW_BATCH_LIMIT, true);
+        $candidates = [];
+        $skipped = [];
+        foreach ($snapshot as $hash => $item) {
+            if (indexnow_candidate($item)) {
+                $candidates[$hash] = $item;
+            } else {
+                $skipped[$hash] = $item;
+            }
+        }
+        if (!$candidates) {
+            indexnow_finish($snapshot, [], $skipped, [], 'no_eligible_urls');
+            return;
+        }
+        $preflight = indexnow_preflight();
+        if (!empty($preflight['error'])) {
+            $attempt = max(array_column($candidates, 'attempts'));
+            indexnow_finish($snapshot, [], $skipped, $candidates, $preflight['error'], indexnow_retry_delay((int) $attempt));
+            return;
+        }
+        $send = [];
+        $deferred = [];
+        $retired_count = 0;
+        foreach ($candidates as $hash => $item) {
+            if (!indexnow_candidate($item) || robots_disallows_url($preflight['robots'], $item['url'], ['bingbot', 'YandexBot'])) {
+                $skipped[$hash] = $item;
+                continue;
+            }
+            if ($item['kind'] === 'retired') {
+                if ($retired_count >= 5) {
+                    // Bound optional same-origin HEAD requests per worker.
+                    $deferred[$hash] = $item;
+                    continue;
+                }
+                $retired_count++;
+                if (!indexnow_retired_verified($item)) {
+                    $skipped[$hash] = $item;
+                    continue;
+                }
+            }
+            $send[$hash] = $item;
+        }
+        foreach ($deferred as $hash => $item) {
+            unset($snapshot[$hash]);
+        }
+        if (!$send) {
+            indexnow_finish($snapshot, [], $skipped, [], 'no_eligible_urls');
+            return;
+        }
+        // A setting or privacy change while preflighting cancels submission.
+        wp_cache_delete(SETTINGS_KEY, 'options');
+        wp_cache_delete('blog_public', 'options');
+        wp_cache_delete('alloptions', 'options');
+        if (!indexnow_active() || indexnow_key() !== $preflight['key']) {
+            indexnow_clear_pending();
+            return;
+        }
+        // Re-read post and metadata caches after potentially slow preflight
+        // requests; avoid sending content that changed eligibility meanwhile.
+        foreach ($send as $hash => $item) {
+            wp_cache_delete((int) $item['id'], 'posts');
+            wp_cache_delete((int) $item['id'], 'post_meta');
+            if (!indexnow_candidate($item)) {
+                $skipped[$hash] = $item;
+                unset($send[$hash]);
+            }
+        }
+        if (!$send) {
+            indexnow_finish($snapshot, [], $skipped, [], 'no_eligible_urls');
+            return;
+        }
+        $host = (string) wp_parse_url(home_url('/'), PHP_URL_HOST);
+        $payload = wp_json_encode(['host' => $host, 'key' => $preflight['key'], 'keyLocation' => $preflight['location'],
+            'urlList' => array_values(array_column($send, 'url'))]);
+        if (!is_string($payload) || !$host) {
+            indexnow_finish($snapshot, [], $skipped, [], 'invalid_payload');
+            return;
+        }
+        $response = wp_safe_remote_post(INDEXNOW_ENDPOINT, ['timeout' => 8, 'redirection' => 0,
+            'limit_response_size' => 1024, 'headers' => ['Content-Type' => 'application/json; charset=utf-8'], 'body' => $payload]);
+        $code = is_wp_error($response) ? 0 : (int) wp_remote_retrieve_response_code($response);
+        if (in_array($code, [200, 202], true)) {
+            indexnow_finish($snapshot, $send, $skipped, [], (string) $code);
+        } elseif ($code === 0 || $code === 429 || $code >= 500) {
+            $attempt = max(array_column($send, 'attempts'));
+            indexnow_finish($snapshot, [], $skipped, $send, $code ? (string) $code : 'network_error',
+                indexnow_retry_delay((int) $attempt, $response));
+        } else {
+            // Permanent protocol errors require owner review, not a retry loop.
+            indexnow_finish($snapshot, [], $skipped, [], (string) $code);
+        }
+    });
+    if (!$locked) {
+        indexnow_schedule(time() + 300);
+    }
+}
+
+function indexnow_clear_pending(): void {
+    wp_clear_scheduled_hook(INDEXNOW_HOOK);
+    indexnow_lock('queue', static function () {
+        delete_option(INDEXNOW_STATE);
+    });
+}
+
+function indexnow_settings_changed($old, $new, $option = null): void {
+    $old = is_array($old) ? $old : [];
+    $new = is_array($new) ? $new : [];
+    $was_enabled = !empty($old['indexnow_enabled']);
+    $is_enabled = !empty($new['indexnow_enabled']) && !empty($new['output_enabled']);
+    if (($was_enabled && (!$is_enabled || empty($old['output_enabled']) || ($old['indexnow_key'] ?? '') !== ($new['indexnow_key'] ?? '')))
+        || (!$was_enabled && $is_enabled && get_option(INDEXNOW_STATE, false) !== false)) {
+        indexnow_clear_pending();
+    }
+}
+
+function indexnow_privacy_changed($old, $new): void {
+    if (!$new && (!empty(settings()['indexnow_enabled']) || get_option(INDEXNOW_STATE, false) !== false)) {
+        indexnow_clear_pending();
+    }
+}
+
+function register_indexnow_hooks(): void {
+    add_action(INDEXNOW_HOOK, __NAMESPACE__ . '\indexnow_dispatch');
+    add_action('update_option_' . SETTINGS_KEY, __NAMESPACE__ . '\indexnow_settings_changed', 10, 3);
+    add_action('update_option_blog_public', __NAMESPACE__ . '\indexnow_privacy_changed', 10, 2);
+    register_deactivation_hook(FILE, __NAMESPACE__ . '\indexnow_clear_pending');
+    // Register content change handlers only when explicitly enabled.
+    // init runs after all plugins load and the current site is known.
+    add_action('init', static function () {
+        if (!indexnow_active()) {
+            return;
+        }
+        add_action('pre_post_update', __NAMESPACE__ . '\indexnow_capture_before', 10, 1);
+        add_action('wp_after_insert_post', __NAMESPACE__ . '\indexnow_after_post', 99, 4);
+        add_action('before_delete_post', __NAMESPACE__ . '\indexnow_before_delete', 10, 2);
+        add_action('deleted_post', __NAMESPACE__ . '\indexnow_after_delete', 10, 2);
+        foreach (['added_post_meta', 'updated_post_meta', 'deleted_post_meta'] as $hook) {
+            add_action($hook, __NAMESPACE__ . '\indexnow_meta_changed', 99, 4);
+        }
+    }, 101);
+}

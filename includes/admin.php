@@ -12,7 +12,7 @@ function sanitize_settings($input): array {
         $result[$key] = $value !== '' ? $value : defaults()[$key];
     }
     $result['social_image'] = sanitize_value('image', $input['social_image'] ?? 0);
-    return sanitize_seo02_settings($input, $result);
+    return sanitize_seo03_settings($input, sanitize_seo02_settings($input, $result));
 }
 
 function register_settings(): void {
@@ -80,7 +80,7 @@ function settings_page(): void {
                     <p class="description"><?php esc_html_e('Used when neither a custom social image nor an eligible featured image is available. Suggested dimensions: 1200 × 630 pixels.', 'uibms-seo'); ?></p>
                 </td></tr></table>
             </details>
-            <?php seo02_settings_sections($options); submit_button(); ?>
+            <?php seo02_settings_sections($options); seo03_settings_sections($options); submit_button(); ?>
         </form>
     </div>
     <?php
