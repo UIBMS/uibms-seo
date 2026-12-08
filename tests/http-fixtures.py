@@ -42,6 +42,8 @@ class Document(HTMLParser):
         return [a.get("content", "") for t, a in self.tags if t == "meta" and (a.get("name") == key or a.get("property") == key)]
     def canonical(self):
         return [a.get("href") for t, a in self.tags if t == "link" and a.get("rel") == "canonical"]
+    def nodes(self, kind):
+        return [n for g in self.graphs for n in g.get("@graph", []) if n.get("@type") == kind]
     def languages(self):
         return [(a.get("hreflang"), a.get("href")) for t, a in self.tags if t == "link" and a.get("rel") == "alternate" and a.get("hreflang")]
 
@@ -78,6 +80,42 @@ check(doc.meta("og:image") == [fixture["image_url"]], "Native content image auto
 check(any(x.get("image") == fixture["image_url"] for g in doc.graphs for x in g.get("@graph", [])), "Article schema reuses actual content image")
 doc = Document(fetch(fixture["mismatched_image"]))
 check(not doc.meta("og:image"), "Mismatched attachment class does not invent an image")
+doc = Document(fetch(fixture["quality"]))
+check(doc.meta("og:image") == [fixture["large_image"]], "Representative native image preferred over smaller, hidden and private candidates")
+check(doc.meta("og:image:alt") == ["Visible representative image"], "Actual visible image alt text used")
+check(doc.meta("og:image:type") == ["image/png"], "Native social image MIME type")
+primary = doc.nodes("ImageObject")
+check(len(primary) == 1 and primary[0]["contentUrl"] == fixture["large_image"] and primary[0]["width"] == 600 and primary[0]["height"] == 400, "Primary image uses real file and dimensions")
+check(doc.nodes("WebPage")[0]["primaryImageOfPage"]["@id"] == primary[0]["@id"], "Page connects its primary image node")
+article = doc.nodes("BlogPosting")[0]
+check(article["image"] == fixture["large_image"] and article["author"]["url"] == fixture["author"], "Article uses representative image and actual public author link")
+for name in ["explicit_image", "featured_image"]:
+    doc = Document(fetch(fixture[name]))
+    check(doc.meta("og:image") == [fixture["image_url"]], name + " explicit/featured precedence preserved")
+doc = Document(fetch(fixture["explicit_image"]))
+check(doc.nodes("ImageObject")[0]["contentUrl"] == fixture["large_image"], "Explicit social image does not replace factual page image")
+doc = Document(fetch(fixture["only_social"]))
+check(doc.meta("og:image") == [fixture["large_image"]] and not doc.nodes("ImageObject"), "Social-only image is not misrepresented as page content")
+doc = Document(fetch(fixture["decorative"]))
+check(not doc.meta("og:image") and not doc.nodes("ImageObject"), "Direct hidden and private media omitted from metadata")
+doc = Document(fetch(fixture["short_desc"]))
+desc = doc.meta("description")[0]
+check(120 <= len(desc) <= 181 and desc.endswith("…"), "Generated long description has bounded readable excerpt")
+for name in ["manual_desc", "native_excerpt"]:
+    doc = Document(fetch(fixture[name]))
+    check(doc.meta("description") == [fixture["long_description"]], name + " supplied description or native excerpt not truncated")
+doc = Document(fetch(fixture["no_schema"]))
+check(not doc.nodes("BlogPosting") and not doc.nodes("ImageObject") and not doc.nodes("VideoObject"), "Explicit schema opt-out preserved")
+doc = Document(fetch(fixture["video"]))
+videos = doc.nodes("VideoObject")
+check(len(videos) == 1, "One factual native VideoObject emitted")
+video = videos[0]
+check(video["contentUrl"] == fixture["video_file"] and video["thumbnailUrl"] == fixture["large_image"], "Native video source and verified poster match visible markup")
+check(video["uploadDate"] == fixture["video_date"] and video["duration"] == "PT1S" and video["name"] == "Fixture playable video", "Native video title, publication and duration are factual")
+check(doc.nodes("WebPage")[0]["video"]["@id"] == video["@id"], "Video connected to page graph")
+for name in ["video_background", "video_unknown", "video_no_poster", "video_wrong_src", "video_hidden", "video_multiple"]:
+    doc = Document(fetch(fixture[name]))
+    check(not doc.nodes("VideoObject"), name + " uncertain or unsuitable video not marked up")
 doc = Document(fetch(fixture["noindex"]))
 check(any("noindex" in v and "nofollow" in v for v in doc.meta("robots")), "Restrictive robots directives")
 doc = Document(fetch(fixture["excluded"]))
@@ -142,6 +180,8 @@ check(fixture["post"] in locations and fixture["cpt"] in locations, "Public post
 for name in ["noindex", "excluded", "protected", "private", "draft", "redirect", "canonical", "internal", "restricted", "header_restricted", "inherited_robots"]:
     check(fixture[name] not in locations, "Sitemap excludes " + name)
 check("https://example.com/image.jpg?a=1&b=2" in images, "Valid image namespace and escaped image URL")
+check(fixture["large_image"] in images and fixture["private_image"] not in images and fixture["hidden_image"] not in images, "Image sitemap includes representative public image but excludes known hidden/private references")
+check("https://example.com/unrelated.png" not in images, "Mismatched native image source omitted from sitemap")
 check(bool(lastmods) and all("T" in v for v in lastmods), "Actual post modification dates in native XML")
 robots = fetch(base + "robots.txt")
 check("User-agent: *" in robots and "Sitemap:" in robots, "Native robots and sitemap discovery")

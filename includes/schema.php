@@ -130,6 +130,11 @@ function schema_type_for_post(\WP_Post $post, array $meta): string {
     return $configured !== '' ? $configured : ($post->post_type === 'post' ? 'BlogPosting' : 'WebPage');
 }
 
+function schema_is_article(\WP_Post $post): bool {
+    $type = schema_type_for_post($post, ['_uibms_seo_schema_type' => get_post_meta($post->ID, '_uibms_seo_schema_type', true)]);
+    return (schema_registry(false)[$type]['kind'] ?? '') === 'article';
+}
+
 function schema_ui_config(): array {
     return ['types' => schema_registry(), 'properties' => schema_properties(), 'defaults' => (array) settings()['schema_defaults']];
 }
@@ -263,6 +268,18 @@ function valid_isbn(string $value): bool {
     return false;
 }
 
+function schema_primary_image_node(string $url, array $image): array {
+    $node = ['@type' => 'ImageObject', '@id' => $url . '#primaryimage', 'url' => $image['url'], 'contentUrl' => $image['url']];
+    if ($image['width'] > 0 && $image['height'] > 0) {
+        $node['width'] = $image['width'];
+        $node['height'] = $image['height'];
+    }
+    if (!empty($image['mime'])) {
+        $node['encodingFormat'] = $image['mime'];
+    }
+    return $node;
+}
+
 function schema_article_node(string $type, string $url, \WP_Post $post, array $data): ?array {
     $headline = plain($post->post_title);
     if ($headline === '') {
@@ -283,11 +300,21 @@ function schema_article_node(string $type, string $url, \WP_Post $post, array $d
     }
     $author = get_userdata((int) $post->post_author);
     if ($author && plain($author->display_name) !== '') {
-        // Only the public display name; no email, login or private account data.
+        // Link the actual public author archive, never account email or
+        // private user meta. Integrations can declare an archive restricted
+        // or redirected through the existing indexing ownership hooks.
         $node['author'] = ['@type' => 'Person', 'name' => plain($author->display_name)];
+        $author_url = absolute_url(get_author_posts_url($author->ID));
+        if ($author_url && indexable_object($author, $author_url)
+            && !apply_filters('uibms_seo_known_redirect', false, $author_url, $author)) {
+            $node['author']['url'] = $author_url;
+        }
     }
-    $image = !empty($data['article_image_resolved']) ? ($data['article_image'] ?? null)
-        : native_post_image((int) get_post_thumbnail_id($post), $post->post_content);
+    $language = str_replace('_', '-', content_locale());
+    if ($language !== '') {
+        $node['inLanguage'] = $language;
+    }
+    $image = $data['article_image'] ?? null;
     if ($image) {
         $node['image'] = $image['url'];
     }
@@ -368,6 +395,19 @@ function schema_graph(): array {
     if ($language !== '') {
         $page['inLanguage'] = $language;
     }
+    // A real page image is distinct from a generic social/publisher logo.
+    // Resolve only on singular content; never use the posts-page thumbnail
+    // as the representative image of an archive.
+    if ($post && is_singular()) {
+        $image = resolved_primary_image($post, $data ?? []);
+        $data['article_image'] = $image;
+        $data['article_image_resolved'] = true;
+        if ($image) {
+            $primary = schema_primary_image_node($url, $image);
+            $page['primaryImageOfPage'] = ['@id' => $primary['@id']];
+            $nodes[] = $primary;
+        }
+    }
     if ($post && $entry['kind'] !== 'page') {
         if ($entry['kind'] === 'entity') {
             $map = [];
@@ -383,6 +423,17 @@ function schema_graph(): array {
         if ($entity) {
             $page['mainEntity'] = ['@id' => $entity['@id']];
             $nodes[] = $entity;
+        }
+    }
+    // Load media-specific code only for eligible native video content.
+    // No parsing of ordinary posts, no remote probes, no player execution.
+    if ($post && is_singular() && stripos($post->post_content, '<!-- wp:video') !== false
+        && stripos($post->post_content, '<video') !== false) {
+        require_once __DIR__ . '/media.php';
+        $video = native_video_node($post, $url);
+        if ($video) {
+            $page['video'] = ['@id' => $video['@id']];
+            $nodes[] = $video;
         }
     }
     $breadcrumb = schema_breadcrumb_node($url, $post ?: get_queried_object());

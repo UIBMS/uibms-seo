@@ -1,0 +1,19 @@
+# SEO-07 — Automatic metadata, media and structured data
+
+## Purpose
+Improve search presentation and accurate interpretation using existing WordPress facts, without keyword analysis, invented data or additional SEO configuration. References: Google Article structured data (https://developers.google.com/search/docs/appearance/structured-data/article) recommends representative images and author identifying URLs. Google VideoObject structured data (https://developers.google.com/search/docs/appearance/structured-data/video) requires title, thumbnail and actual first-publication date. Video indexing and rich results are not guaranteed.
+
+## Implemented
+- Automatically generated content description uses native 35-word summary plus a Unicode-aware approximately 180-character bound; supplied WordPress excerpts, manual descriptions and custom template intent remain intact. Empty/unknown content is not replaced with invented marketing text.
+- Existing explicit social image and eligible featured image precedence unchanged. For stored native IMG fallback, scan at most 256 KiB and check at most eight candidate ID/source pairs, prefer first eligible image with >=50,000 pixels, fall back to first smaller eligible candidate. Require public native attachment and matching original/resized source. Use actual stored image alt including intentionally empty value. Exclude direct hidden, decorative and private media. No image processing or remote verification.
+- Connect genuine primary page image to ImageObject with native size/MIME; article uses that image and a public author archive URL if known, not account email/private user data. Social-only fallback and identity logos are not falsely described as page content. Accurate language and article/social type; existing schema opt-out and ownership retained.
+- Image sitemap skips directly hidden/decorative images and known invalid/private native references; generic public stored image URLs remain supported. Bound scan and native checks. Do not promise full CSS visibility analysis or arbitrary external URL verification.
+- Automatic native VideoObject when a single prominent top-level core/video block has actual controls, exact public attachment file, verified native poster, title and reliable publication date. No autoplay, looping, hidden, mismatched source, ambiguous multi-video or unknown publication date. First-publication evidence is limited to explicit published attachment dates or directly attached video on an original unmodified public page with upload date preceding publication; authoritative integrations can supply `uibms_seo_video_publication_date` (validated timezone-bearing ISO date) or disable via `uibms_seo_native_video_enabled`. No guess of uploadDate for old, edited or reused media without evidence. Video code is loaded only on candidate singular pages and no URL probing, third-party embed handling or video sitemap is introduced.
+- No new settings, assets, fields, database tables, recurring tasks, external services or rewriting of user content.
+
+## Validation
+- PHP/WP compatibility and existing browser, migration, indexing and performance regression workflow.
+- Real PNG fixtures for size preference, original explicit/featured precedence, actual alt, hidden/private references, correct primary ImageObject graph and separation from social-only image.
+- Genuine native MP4 fixture with verified poster, actual file, length and native publication evidence. Negative cases for missing date/poster, background, hidden, wrong file, and multiple video blocks.
+- Check generated description bounds and intact manual/native excerpts; schema opt-out; XML image exclusion; no new frontend assets or plugin-originated HTTP calls.
+- Final real-world media visibility, external compatibility, multilingual integration and larger production-like performance testing remain SEO-09 gates. Local SEO/business identity remains SEO-08.
