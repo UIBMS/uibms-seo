@@ -13,3 +13,5 @@ This batch reduces runtime work while retaining all SEO-001/002/003 requirements
 
 ## Pending
 Benchmark larger 100,000-post datasets and production-like PHP-FPM/OPcache/persistent object cache; measure editor requests/bytes quantitatively and compare equivalent competitor configuration only when requested. Archive pagination/language and other broader automatic SEO improvements remain separate follow-up work. Complete outstanding SEO-04 multilingual, accessibility and edge-case release acceptance before stable release. Do not equate passing CI with universal search-engine inclusion.
+
+The comparative harness stops the initial HTTP server and starts a fresh PHP process for every variant with OPcache disabled. Every measured response must identify the expected plugin version and consistent included-file set. The initial benchmark run caught stale compiled code immediately after replacing files; its mixed-version timing data is not used as final evidence.

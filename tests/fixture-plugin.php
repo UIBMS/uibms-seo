@@ -55,7 +55,9 @@ if (($_SERVER['HTTP_X_UIBMS_BENCHMARK'] ?? '') === '1' && ($_SERVER['REMOTE_ADDR
             $sql_ms += (float) ($query[1] ?? 0) * 1000;
         }
         $result = ['php_ms' => round($elapsed, 3), 'queries' => get_num_queries(), 'sql_ms' => round($sql_ms, 3),
-            'peak_bytes' => $peak, 'included_files' => $files, 'source_bytes' => $bytes, 'plugin_http_requests' => $uibms_fixture_remote];
+            'peak_bytes' => $peak, 'included_files' => $files, 'source_bytes' => $bytes, 'plugin_http_requests' => $uibms_fixture_remote,
+            'plugin_version' => defined('UIBMS\SEO\VERSION') ? constant('UIBMS\SEO\VERSION') : null,
+            'opcache_active' => function_exists('opcache_get_status') && is_array(opcache_get_status(false))];
         header('X-UIBMS-Perf: ' . base64_encode(wp_json_encode($result)));
     }, -100);
 }
