@@ -42,6 +42,16 @@ Record owner-approved decisions here before implementation. Unapproved details r
 - Language: inherit WordPress site or content language as applicable.
 - No AI generation or mandatory external APIs. Exact template syntax and context-specific fallbacks remain implementation details to be specified later.
 
+## Decision 05 — Search engine preview and character-count guidance
+
+**Status:** Approved by owner, 2026-12-08 (revised Option C).
+
+- Provide a live, search-engine-neutral preview in a collapsible section, collapsed by default, using resolved metadata including automatic/inherited values. No external requests. Explain that actual search results can differ.
+- Always show character counts with accessible color and explanatory text. Suggested editorial ranges: title 30–60 characters; description 70–160 characters.
+- Neutral gray for short values (title 1–29, description 1–69); green for suggested range; amber for longer values (title 61+, description 161+) with a possible-truncation explanation. Red only for an actual missing resolved title; an absent description is neutral, not a failure.
+- Counts are advisory, not ranking signals or fixed search-engine limits. Never block saving, forcibly truncate metadata, penalize concise descriptive text, or calculate an overall SEO score.
+- Preserve native WordPress visual components and accessibility. Rendered text width estimation may be considered later, particularly for multilingual sites; not required for initial implementation.
+
 ## Next decision
 
-Decision 05 — Search engine preview (pending owner approval).
+Decision 06 — Social media metadata (pending owner approval).
