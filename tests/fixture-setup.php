@@ -25,7 +25,7 @@ function seo_fixture_post(string $slug, array $extra = []): int {
     return (int) $id;
 }
 wp_set_current_user((int) get_user_by('login', 'seo_admin')->ID);
-update_option('permalink_structure', '/%postname%/');
+$GLOBALS['wp_rewrite']->set_permalink_structure('/%postname%/');
 flush_rewrite_rules(false);
 seo_assert(output_enabled(), 'Fresh site metadata output enabled');
 seo_assert(!settings()['indexnow_enabled'] && !settings()['llms_enabled'], 'Optional discovery disabled by default');
@@ -115,7 +115,7 @@ update_option('show_on_front', 'page');
 update_option('page_on_front', $front);
 update_option('page_for_posts', $blog);
 update_option('posts_per_page', 2);
-update_option('permalink_structure', '/%postname%/');
+$GLOBALS['wp_rewrite']->set_permalink_structure('/%postname%/');
 flush_rewrite_rules(false);
 $term_url = get_term_link($tid);
 seo_assert(!is_wp_error($term_url), 'Taxonomy permalink available');
