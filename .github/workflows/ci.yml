@@ -101,6 +101,9 @@ jobs:
           wp option update blog_public 0 --path="$WP_PATH"
           python3 tests/http-fixtures.py private
           wp option update blog_public 1 --path="$WP_PATH"
+      - name: Native business identity and address privacy
+        run: |
+          python3 tests/business-fixtures.py
       - name: Verify native storage and deactivation
         run: |
           wp plugin deactivate uibms-seo --path="$WP_PATH"

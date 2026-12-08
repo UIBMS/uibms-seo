@@ -143,13 +143,14 @@ function sanitize_business_settings($input, string $mode): array {
     $type = $input['type'] ?? '';
     $result['type'] = in_array($type, business_types(), true) ? $type : 'LocalBusiness';
     $address = [];
+    $source_address = is_array($input['address'] ?? null) ? $input['address'] : [];
     foreach (['streetAddress', 'addressLocality', 'addressRegion', 'postalCode'] as $key) {
-        $value = business_text($input['address'][$key] ?? '', $key === 'postalCode' ? 32 : 200);
+        $value = business_text($source_address[$key] ?? '', $key === 'postalCode' ? 32 : 200);
         if ($value !== '') {
             $address[$key] = $value;
         }
     }
-    $country = business_country($input['address']['addressCountry'] ?? '');
+    $country = business_country($source_address['addressCountry'] ?? '');
     if ($country !== '') {
         $address['addressCountry'] = $country;
     }
