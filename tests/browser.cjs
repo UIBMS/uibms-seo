@@ -1,0 +1,87 @@
+const { chromium } = require('playwright');
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+
+(async () => {
+    const fixture = JSON.parse(fs.readFileSync(process.env.FIXTURE_FILE, 'utf8'));
+    const browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    page.on('pageerror', error => console.error('Browser page error:', error.message));
+    page.on('console', message => { if (message.type() === 'error') console.error('Browser console:', message.text().slice(0, 1000)); });
+    page.on('response', response => { if (response.status() >= 400 && /wp-json|rest_route|uibms-seo/.test(response.url())) console.error('Editor HTTP:', response.status(), response.url()); });
+    try {
+        await page.goto(fixture.base + 'wp-login.php');
+        await page.locator('#user_login').fill('seo_admin');
+        await page.locator('#user_pass').fill('fixture-only-password-123');
+        await page.locator('#wp-submit').click();
+        await page.waitForURL(/wp-admin/);
+        await page.goto(fixture.base + 'wp-admin/options-general.php?page=uibms-seo');
+        await page.getByRole('heading', { name: 'SEO Settings' }).waitFor();
+        assert.equal(await page.locator('#adminmenu > li.toplevel_page_uibms-seo').count(), 0);
+        await page.locator('[data-uibms-migration] summary').click();
+        await page.getByRole('button', { name: 'Scan Rank Math data' }).click();
+        await page.waitForFunction(() => document.querySelector('[data-uibms-migration-status]')?.textContent.includes('Read-only scan complete'), null, { timeout: 60000 });
+        assert.equal(await page.locator('[data-uibms-import]').isDisabled(), true);
+        console.log('PASS: native Settings SEO, read-only browser scan and confirmation gate');
+        await page.goto(fixture.base + 'wp-admin/post.php?post=' + fixture.post_id + '&action=edit&seo_classic=1');
+        await page.locator('[data-uibms-classic]').waitFor();
+        assert.equal(await page.locator('#_uibms_seo_title').inputValue(), 'Fixture custom title');
+        console.log('PASS: classic fallback');
+        await page.goto(fixture.base + 'wp-admin/post.php?post=' + fixture.post_id + '&action=edit');
+        await page.waitForFunction(() => window.wp?.data?.select('core/editor')?.getCurrentPostId?.(), null, { timeout: 60000 });
+        // Verify the REST data and native plugin registration independently of sidebar visibility.
+        const diagnostics = await page.evaluate(async (id) => {
+            const editor = wp.data.select('core/editor');
+            const rest = await wp.apiFetch({ path: '/wp/v2/posts/' + id + '?context=edit' });
+            const meta = editor.getEditedPostAttribute('meta');
+            const edit = wp.data.select('core/edit-post');
+            return {
+                title: rest.meta?._uibms_seo_title,
+                storeTitle: meta?._uibms_seo_title,
+                storeMetaKeys: Object.keys(meta || {}),
+                plugin: !!wp.plugins.getPlugin('uibms-seo'),
+                api: typeof wp.editor?.PluginDocumentSettingPanel,
+                legacyApi: typeof wp.editPost?.PluginDocumentSettingPanel,
+                sidebar: edit?.getActiveGeneralSidebarName?.(),
+                script: !!document.querySelector('script[src*="uibms-seo/assets/editor.js"]'),
+                panelEnabled: editor.isEditorPanelEnabled?.('uibms-seo/seo'),
+                panelRemoved: editor.isEditorPanelRemoved?.('uibms-seo/seo'),
+            };
+        }, fixture.post_id);
+        console.log('Editor diagnostics:', JSON.stringify(diagnostics));
+        assert.equal(diagnostics.title, 'Fixture custom title', 'Authenticated native REST metadata');
+        assert.equal(diagnostics.plugin, true, 'Native SEO plugin registered');
+        await page.waitForFunction(() => wp.data.select('core/editor').getEditedPostAttribute('meta')?._uibms_seo_title === 'Fixture custom title');
+        // Close first-run guides, then use the document settings sidebar.
+        await page.evaluate(() => {
+            const preferences = wp.data.dispatch('core/preferences');
+            preferences?.set?.('core/edit-post', 'welcomeGuide', false);
+            preferences?.set?.('core/editor', 'welcomeGuide', false);
+            const editor = wp.data.dispatch('core/editor');
+            editor?.setIsInserterOpened?.(false);
+            const edit = wp.data.dispatch('core/edit-post');
+            edit?.openGeneralSidebar?.('edit-post/document');
+        });
+        const settingsToggle = page.getByRole('button', { name: 'Settings', exact: true }).first();
+        if (await settingsToggle.isVisible() && await settingsToggle.getAttribute('aria-pressed') === 'false') await settingsToggle.click();
+        const postTab = page.getByRole('tab', { name: 'Post', exact: true }).first();
+        if (await postTab.isVisible()) await postTab.click();
+        const panel = page.locator('.uibms-seo-document-panel').getByRole('button', { name: 'SEO', exact: true });
+        await panel.waitFor({ timeout: 30000 });
+        const field = page.getByLabel('SEO title', { exact: true });
+        if (!(await field.isVisible())) await panel.click();
+        await field.waitFor({ timeout: 30000 });
+        assert.equal(await field.inputValue(), 'Fixture custom title');
+        await field.fill('Fixture updated title');
+        await page.waitForFunction(() => wp.data.select('core/editor').getEditedPostAttribute('meta')._uibms_seo_title === 'Fixture updated title');
+        console.log('PASS: native Gutenberg document SEO panel and metadata editing');
+    } catch (error) {
+        console.error('Current page:', page.url());
+        console.error('Visible editor controls:', await page.locator('button, [role=tab]').evaluateAll(nodes => nodes.filter(n => n.getClientRects().length).slice(0, 80).map(n => n.getAttribute('aria-label') || n.textContent.trim()).filter(Boolean)).catch(() => []));
+        console.error('Panel diagnostics:', await page.evaluate(() => ({ registered: !!window.wp?.plugins?.getPlugin('uibms-seo'), panelCount: document.querySelectorAll('.uibms-seo-document-panel').length, sidebar: window.wp?.data?.select('core/edit-post')?.getActiveGeneralSidebarName?.(), meta: window.wp?.data?.select('core/editor')?.getEditedPostAttribute?.('meta') })).catch(() => null));
+        await page.screenshot({path: 'browser-failure.png', fullPage: true}).catch(() => {});
+        throw error;
+    } finally {
+        await browser.close();
+    }
+})().catch(error => { console.error(error); process.exit(1); });
