@@ -20,6 +20,15 @@ Record owner-approved decisions here before implementation. Unapproved details r
 - Minimize custom admin CSS; no frontend CSS or JavaScript introduced by this design.
 - Exact field selection, layout order, defaults, previews and advanced controls remain separate decisions.
 
+## Decision 03 — SEO fields and their ordering
+
+**Status:** Approved by owner, 2026-12-08 (Option B).
+
+- Show only SEO title and meta description, in that order, in the primary SEO panel.
+- Place canonical URL, indexing, follow-link and other supported robots directives under a collapsed Advanced section; preserve native WordPress privacy and indexing intent.
+- Default titles, descriptions, canonicals and robots controls to automatic/inherited behavior; exact resolution rules are subject to Decision 04.
+- Social metadata, structured data and search previews are subject to separate decisions. No SEO scores or focus-keyword scoring.
+
 ## Next decision
 
-Decision 03 — SEO fields and their ordering (pending owner approval).
+Decision 04 — Automatic metadata and inheritance (pending owner approval).
