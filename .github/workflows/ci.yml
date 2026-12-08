@@ -168,8 +168,39 @@ jobs:
             ! grep -E 'PHP (Fatal error|Parse error|Warning|Deprecated|Notice).*uibms-seo' "$WP_PATH/wp-content/debug.log"
           fi
           if [ -f "$RUNNER_TEMP/seo-http.log" ]; then tail -n 40 "$RUNNER_TEMP/seo-http.log"; fi
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: fixture-root-password
+          MARIADB_DATABASE: wordpress
+          MARIADB_USER: wordpress
+          MARIADB_PASSWORD: fixture-db-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli, dom, simplexml, mbstring, curl
+          coverage: none
+          tools: wp-cli
+      - name: Actual Polylang and subdirectory multisite on MariaDB
+        run: bash tests/compat-setup.sh
+      - name: Compatibility diagnostics
+        if: always()
+        run: |
+          if [ -f /tmp/uibms-seo-compat/wp-content/debug.log ]; then tail -n 100 /tmp/uibms-seo-compat/wp-content/debug.log; fi
+          if [ -f "$RUNNER_TEMP/seo-compat-http.log" ]; then tail -n 50 "$RUNNER_TEMP/seo-compat-http.log"; fi
   package:
-    needs: [lint, wordpress]
+    needs: [lint, wordpress, compatibility]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -189,7 +189,10 @@ check("GPTBot" not in robots and "OAI-SearchBot" not in robots, "Default crawler
 fetch(base + "llms.txt", 404)
 for kind, url in fixture["schema_catalogue"].items():
     doc = Document(fetch(url))
-    check(len(doc.graphs) == 1 and len(doc.nodes(kind)) == 1, kind + " actual server-rendered catalogue graph")
+    # A configured site publisher can share an entity type (Organization)
+    # with a separately authored page entity. The page node must be unique.
+    matched = [n for n in doc.nodes(kind) if n.get("@id") in [url + "#webpage", url + "#article", url + "#entity"]]
+    check(len(doc.graphs) == 1 and len(matched) == 1, kind + " actual server-rendered catalogue graph")
     nodes = doc.graphs[0]["@graph"]
     ids = {n["@id"] for n in nodes}
     check(len(ids) == len(nodes), kind + " graph has unique identifiers")
