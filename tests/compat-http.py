@@ -55,14 +55,24 @@ def sitemap_urls(base):
             page=ET.fromstring(fetch(url.text))
             out.extend(node.text for node in page.findall("s:url/s:loc",ns))
     return out
-if sys.argv[1] == "polylang":
+if sys.argv[1] in ("polylang", "polylang-baseline"):
+    baseline = sys.argv[1] == "polylang-baseline"
+    expected = sorted((code,row["url"]) for code,row in fixture["posts"].items())
+    seen = {}
     for lang,post in fixture["posts"].items():
         doc=Head(fetch(post["url"]))
         check(doc.canonical==[post["url"]],lang+" real translation canonical")
-        check(doc.meta.get("og:locale")==[post["locale"]],lang+" real active locale")
         pairs=[(code.lower().split("-")[0],url) for code,url in doc.alternates if code != "x-default"]
-        check(sorted(pairs)==sorted((code,row["url"]) for code,row in fixture["posts"].items()),lang+" exactly one reciprocal alternate per language")
-        check(len(doc.graphs)==1 and any(n.get("inLanguage")==post["locale"].replace("_","-") for n in doc.graphs[0]["@graph"]),lang+" translated graph language")
+        check(sorted(pairs)==expected,lang+" exactly one reciprocal alternate per language; observed="+repr(pairs)+" expected="+repr(expected))
+        seen[lang]=sorted([list(pair) for pair in doc.alternates])
+        if not baseline:
+            check(doc.meta.get("og:locale")==[post["locale"]],lang+" real active locale")
+            check(len(doc.graphs)==1 and any(n.get("inLanguage")==post["locale"].replace("_","-") for n in doc.graphs[0]["@graph"]),lang+" translated graph language")
+    baseline_path=pathlib.Path(os.environ["COMPAT_FIXTURE"]+".baseline")
+    if baseline:
+        baseline_path.write_text(json.dumps(seen))
+        sys.exit(0)
+    check(seen==json.loads(baseline_path.read_text()),"SEO engine preserves actual Polylang alternate annotations unchanged")
     # Polylang retains sitemap ownership. Check native index and public URLs.
     for row in fixture["posts"].values():
         check(row["url"] in sitemap_urls(fixture["base"]), "Real translated URL in native sitemap: "+row["locale"])

@@ -10,6 +10,7 @@ function pll_assert_fixture($value, string $message): void {
 }
 wp_set_current_user((int) get_user_by('login', 'seo_admin')->ID);
 $model = PLL()->model;
+if (getenv('PLL_FIXTURE_STAGE') === 'languages') {
 $definitions = null;
 foreach ([WP_PLUGIN_DIR . '/polylang/settings/languages.php', WP_PLUGIN_DIR . '/polylang/src/settings/languages.php'] as $path) {
     if (is_file($path)) {
@@ -30,6 +31,9 @@ foreach (['en_US', 'fr_FR'] as $locale) {
 $model->clean_languages_cache();
 $model->update_default_lang('en');
 pll_assert_fixture($model->get_language('en') && $model->get_language('fr'), 'Real English and French languages created');
+    return;
+}
+pll_assert_fixture($model->get_language('en') && $model->get_language('fr'), 'Both languages available at fresh CLI bootstrap');
 $GLOBALS['wp_rewrite']->set_permalink_structure('/%postname%/');
 $posts = [];
 foreach (['en'=>['English release article','fixture-polylang-en','A real English translation.'],
@@ -51,4 +55,5 @@ foreach ($posts as $lang=>$id) {
     $fixture['posts'][$lang] = ['id'=>$id,'url'=>get_permalink($id),'locale'=>pll_get_post_language($id,'locale')];
 }
 file_put_contents(getenv('COMPAT_FIXTURE'),wp_json_encode($fixture));
+echo 'Translation fixture: ' . wp_json_encode($fixture) . "\n";
 echo 'Polylang version: ' . POLYLANG_VERSION . "\n";

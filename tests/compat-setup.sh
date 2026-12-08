@@ -49,9 +49,17 @@ UPGRADE_STAGE=reupgrade wp eval-file tests/fixture-upgrade.php --path="$WP_PATH"
 wp plugin install polylang --version=3.8.5 --activate --path="$WP_PATH"
 # Avoid admin onboarding redirects in the CLI context. Fail immediately
 # if the real provider exits before generating any fixtures.
-wp eval-file tests/fixture-polylang.php --path="$WP_PATH" --user=seo_admin
+PLL_FIXTURE_STAGE=languages wp eval-file tests/fixture-polylang.php --path="$WP_PATH" --user=seo_admin
+# A fresh process ensures Polylang's permalink filters are registered after
+# language creation. Do not construct expected translated URLs by hand.
+PLL_FIXTURE_STAGE=posts wp eval-file tests/fixture-polylang.php --path="$WP_PATH" --user=seo_admin
 test -s "$COMPAT_FIXTURE"
 start_server
+# Establish a valid native-provider baseline; enabling the SEO engine
+# must preserve those exact alternate annotations, not just their count.
+wp plugin deactivate uibms-seo --path="$WP_PATH"
+python3 tests/compat-http.py polylang-baseline
+wp plugin activate uibms-seo --path="$WP_PATH"
 python3 tests/compat-http.py polylang
 stop_server
 if [ -f "$WP_PATH/wp-content/debug.log" ]; then
