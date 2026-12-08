@@ -1,0 +1,36 @@
+name: Foundation CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.1', '8.3', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - run: find . -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: php tests/foundation.php
+  package:
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p build/uibms-seo
+          cp uibms-seo.php build/uibms-seo/
+          cd build
+          zip -r uibms-seo.zip uibms-seo
+          unzip -t uibms-seo.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uibms-seo
+          path: build/uibms-seo.zip
