@@ -69,6 +69,9 @@ function crawler_effective_policies( array $options ): array {
 /**
  * Conservative REP parser. Blank lines and comments are not group boundaries.
  * Unknown extension directives remain untouched. Null means ambiguous input.
+ *
+ * @param string $text Robots.txt content to parse.
+ * @return array|null
  */
 function robots_groups( string $text ): ?array {
     static $previous_text = null, $previous_groups = null;
@@ -254,6 +257,7 @@ function native_robots_source( bool $include_plugin = true ): ?string {
         if ( !is_readable( $physical ) || filesize( $physical ) > 500 * 1024 ) {
             return null;
         }
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Bounded read of local robots.txt file.
         $text = file_get_contents( $physical, false, null, 0, 500 * 1024 + 1 );
         return is_string( $text ) ? $text : null;
     }
@@ -315,7 +319,7 @@ function robots_disallows_url( string $text, string $url, array $agents ): bool 
     if ( !is_array( $parts ) ) {
         return true;
     }
-    $path = ( $parts['path'] ?? '/' ) ?: '/';
+    $path = !empty( $parts['path'] ) ? $parts['path'] : '/';
     if ( isset( $parts['query'] ) ) {
         $path .= '?' . $parts['query'];
     }

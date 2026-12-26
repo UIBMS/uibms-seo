@@ -38,7 +38,7 @@ function discovery_url( $value ): string {
         return '';
     }
     $prefix = trailingslashit( $home['path'] ?? '/' );
-    $path = ( $parts['path'] ?? '/' ) ?: '/';
+    $path = !empty( $parts['path'] ) ? $parts['path'] : '/';
     if ( !str_starts_with( $path, $prefix ) || preg_match( '~(?:^|/)\.\.?(?:/|$)|%2f|%5c|%2e~i', $path ) ) {
         return '';
     }
@@ -121,8 +121,11 @@ function serve_discovery_text( string $text, bool $key_file = false ): void {
 function markdown_label( string $value ): string {
     $value = plain( $value );
     $value = preg_replace( '/[\x00-\x1f\x7f]/u', '', $value ) ?? '';
-    return str_replace( array('\\', '[', ']', '*', '_', '<', '>', '#', chr( 96 ), '|', '!', '~'),
-        array('\\\\', '\[', '\]', '\*', '\_', '\<', '\>', '\#', '\\' . chr( 96 ), '\|', '\!', '\~'), $value );
+    return str_replace(
+        array('\\', '[', ']', '*', '_', '<', '>', '#', chr( 96 ), '|', '!', '~'),
+        array('\\\\', '\[', '\]', '\*', '\_', '\<', '\>', '\#', '\\' . chr( 96 ), '\|', '\!', '\~'),
+        $value
+    );
 }
 
 /**
@@ -152,18 +155,26 @@ function llms_text(): ?string {
     if ( !$types ) {
         return $output;
     }
-    $query = new \WP_Query( sitemap_exclude_meta( array(
-        'post_type' => array_values( $types ),
-        'post_status' => 'publish',
-        'has_password' => false,
-        'posts_per_page' => 100,
-        'orderby' => array('modified' => 'DESC', 'ID' => 'DESC'),
-        'ignore_sticky_posts' => true,
-        'no_found_rows' => true,
-        'update_post_meta_cache' => true,
-        'update_post_term_cache' => false,
-        'suppress_filters' => false,
-    ), array('_uibms_seo_index' => 'noindex', '_uibms_seo_sitemap_exclude' => '1') ) );
+    $query = new \WP_Query(
+        sitemap_exclude_meta(
+            array(
+                'post_type' => array_values( $types ),
+                'post_status' => 'publish',
+                'has_password' => false,
+                'posts_per_page' => 100,
+                'orderby' => array('modified' => 'DESC', 'ID' => 'DESC'),
+                'ignore_sticky_posts' => true,
+                'no_found_rows' => true,
+                'update_post_meta_cache' => true,
+                'update_post_term_cache' => false,
+                'suppress_filters' => false,
+            ),
+            array(
+                '_uibms_seo_index' => 'noindex',
+                '_uibms_seo_sitemap_exclude' => '1',
+            )
+        )
+    );
     $links = array();
     foreach ( $query->posts as $post ) {
         $url = discovery_post_url( $post );

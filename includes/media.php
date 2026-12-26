@@ -129,9 +129,16 @@ function native_video_node( \WP_Post $post, string $url ): ?array {
     if ( '' === $title || '' === $date ) {
         return null;
     }
-    $node = array('@type' => 'VideoObject', '@id' => $url . '#video',
-        'name' => $title, 'contentUrl' => $src, 'thumbnailUrl' => $poster, 'uploadDate' => $date,
-        'encodingFormat' => $attachment->post_mime_type, 'isPartOf' => array('@id' => $url . '#webpage'));
+    $node = array(
+        '@type' => 'VideoObject',
+        '@id' => $url . '#video',
+        'name' => $title,
+        'contentUrl' => $src,
+        'thumbnailUrl' => $poster,
+        'uploadDate' => $date,
+        'encodingFormat' => $attachment->post_mime_type,
+        'isPartOf' => array('@id' => $url . '#webpage'),
+    );
     // Duration and dimensions come only from the actual attachment metadata.
     $metadata = wp_get_attachment_metadata( $id );
     if ( is_array( $metadata ) ) {

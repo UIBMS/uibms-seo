@@ -23,7 +23,7 @@ function migration_empty_counts(): array {
 /**
  * Migration count.
  *
- * @param mixed  $counts Counts.
+ * @param array  $counts Counts.
  * @param string $bucket Bucket.
  * @param string $key    Key.
  */
@@ -76,7 +76,7 @@ function migration_literal( $value, string $kind ): ?string {
         return null;
     }
     // No silent loss of malformed URL or HTML-bearing values.
-    if ( 'url' === $kind && $clean !== trim( $value ) ) {
+    if ( 'url' === $kind && trim( $value ) !== $clean ) {
         return null;
     }
     return $clean;
@@ -127,7 +127,7 @@ function migration_robot_values( $value ): array {
  * @return bool
  */
 function migration_nonempty( $value ): bool {
-    return '' !== $value && null !== $value && false !== $value && $value !== array() && '0' !== $value && 0 !== $value;
+    return '' !== $value && null !== $value && false !== $value && array() !== $value && '0' !== $value && 0 !== $value;
 }
 
 /**
@@ -239,8 +239,18 @@ function migration_ids( string $kind, int $cursor ): array {
     $column = 'post' === $kind ? 'post_id' : 'term_id';
     // Read live migration source data; caching could omit recent changes.
     // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Live cursor scan of Rank Math metadata.
-    $ids = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT %i FROM %i WHERE %i > %d AND meta_key LIKE %s ORDER BY %i ASC LIMIT %d',
-        $column, $table, $column, $cursor, $wpdb->esc_like( 'rank_math_' ) . '%', $column, MIGRATION_BATCH ) );
+    $ids = $wpdb->get_col(
+        $wpdb->prepare(
+            'SELECT DISTINCT %i FROM %i WHERE %i > %d AND meta_key LIKE %s ORDER BY %i ASC LIMIT %d',
+            $column,
+            $table,
+            $column,
+            $cursor,
+            $wpdb->esc_like( 'rank_math_' ) . '%',
+            $column,
+            MIGRATION_BATCH
+        )
+    );
     if ( $wpdb->last_error ) {
         throw new \RuntimeException( 'Source metadata could not be enumerated.' );
     }
@@ -357,8 +367,14 @@ function migration_transient(): string {
  * @return array
  */
 function migration_initial( string $phase ): array {
-    return array('phase' => $phase, 'token' => wp_generate_uuid4(), 'kind' => 'post', 'cursor' => 0,
-        'counts' => migration_empty_counts(), 'warnings' => migration_global_warnings());
+    return array(
+        'phase' => $phase,
+        'token' => wp_generate_uuid4(),
+        'kind' => 'post',
+        'cursor' => 0,
+        'counts' => migration_empty_counts(),
+        'warnings' => migration_global_warnings(),
+    );
 }
 
 /**

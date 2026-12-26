@@ -211,7 +211,10 @@ function schema_site_nodes( bool $business_details = false ): array {
             $site['publisher'] = array('@id' => $nodes[0]['@id']);
         }
     } elseif ( in_array( $type, array('Person', 'Organization'), true ) ) {
-        $identity_name = plain( $options['identity_name'] ) ?: $name;
+        $identity_name = plain( $options['identity_name'] );
+        if ( '' === $identity_name ) {
+            $identity_name = $name;
+        }
         if ( '' !== $identity_name ) {
             $identity = array('@type' => $type, '@id' => $base . '#identity', 'name' => $identity_name, 'url' => $base);
             $image = public_image( (int) $options['identity_image'] );
@@ -219,7 +222,7 @@ function schema_site_nodes( bool $business_details = false ): array {
                 $image = public_image( (int) get_theme_mod( 'custom_logo', 0 ) );
             }
             if ( $image ) {
-                $identity[$type === 'Organization' ? 'logo' : 'image'] = $image['url'];
+                $identity['Organization' === $type ? 'logo' : 'image'] = $image['url'];
             }
             $site['publisher'] = array('@id' => $identity['@id']);
             $nodes[] = $identity;
@@ -338,16 +341,16 @@ function valid_isbn( string $value ): bool {
     if ( preg_match( '/^\d{13}$/', $isbn ) ) {
         $sum = 0;
         for ( $i = 0; $i < 13; $i++ ) {
-            $sum += (int) $isbn[$i] * ( $i % 2 === 0 ? 1 : 3 );
+            $sum += (int) $isbn[$i] * ( 0 === $i % 2 ? 1 : 3 );
         }
-        return $sum % 10 === 0;
+        return 0 === $sum % 10;
     }
     if ( preg_match( '/^\d{9}[\dX]$/', $isbn ) ) {
         $sum = 0;
         for ( $i = 0; $i < 10; $i++ ) {
             $sum += ( 'X' === $isbn[$i] ? 10 : (int) $isbn[$i] ) * ( 10 - $i );
         }
-        return $sum % 11 === 0;
+        return 0 === $sum % 11;
     }
     return false;
 }
@@ -385,8 +388,12 @@ function schema_article_node( string $type, string $url, \WP_Post $post, array $
     if ( '' === $headline ) {
         return null;
     }
-    $node = array('@type' => $type, '@id' => $url . '#article', 'headline' => $headline,
-        'mainEntityOfPage' => array('@id' => $url . '#webpage'));
+    $node = array(
+        '@type' => $type,
+        '@id' => $url . '#article',
+        'headline' => $headline,
+        'mainEntityOfPage' => array('@id' => $url . '#webpage'),
+    );
     if ( '' !== $data['description'] ) {
         $node['description'] = $data['description'];
     }
@@ -490,9 +497,12 @@ function schema_graph(): array {
     if ( !$nodes || 'none' === $selected ) {
         return $nodes;
     }
-    $page = array('@type' => 'page' === $entry['kind'] ? $selected : 'WebPage',
-        '@id' => $url . '#webpage', 'url' => $url,
-        'isPartOf' => array('@id' => home_url( '/' ) . '#website'));
+    $page = array(
+        '@type' => 'page' === $entry['kind'] ? $selected : 'WebPage',
+        '@id' => $url . '#webpage',
+        'url' => $url,
+        'isPartOf' => array('@id' => home_url( '/' ) . '#website'),
+    );
     $name = $post ? plain( $post->post_title ) : plain( wp_get_document_title() );
     if ( '' !== $name ) {
         $page['name'] = $name;
@@ -569,12 +579,21 @@ function render_schema(): void {
     if ( !$nodes ) {
         return;
     }
-    $json = wp_json_encode( array('@context' => 'https://schema.org', '@graph' => $nodes),
-        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
+    $json = wp_json_encode(
+        array(
+            '@context' => 'https://schema.org',
+            '@graph' => $nodes,
+        ),
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+    );
     if ( is_string( $json ) ) {
         // JSON_HEX_TAG prevents a literal closing script tag in user-supplied values.
-        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Encoded with wp_json_encode() and JSON_HEX_TAG.
-        echo "\n<script type=\"application/ld+json\">" . $json . "</script>\n";
+        wp_print_inline_script_tag(
+            $json,
+            array(
+                'type' => 'application/ld+json',
+            )
+        );
     }
 }
 
