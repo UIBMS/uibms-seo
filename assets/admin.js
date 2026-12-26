@@ -5,6 +5,73 @@
     const t = (text) => __(text, 'uibms-seo');
 
     function init() {
+        const tabRoot = document.querySelector('[data-uibms-tabs]');
+        if (tabRoot) {
+            const tabButtons = [...tabRoot.querySelectorAll('[data-uibms-tab]')];
+            const tabPanels = [...tabRoot.querySelectorAll('[data-uibms-tab-panel]')];
+            const saveBar = tabRoot.querySelector('[data-uibms-save-bar]');
+            const settingsForm = tabRoot.querySelector('[data-uibms-settings-form]');
+            const dirtyNotice = tabRoot.querySelector('[data-uibms-dirty-notice]');
+            const tabIds = tabButtons.map((btn) => btn.dataset.uibmsTab);
+
+            if (tabButtons.length && tabPanels.length) {
+                tabRoot.classList.add('uibms-seo-tabs-ready');
+                const activateTab = (id, focus, updateHash) => {
+                    const target = tabIds.includes(id) ? id : tabIds[0];
+                    tabButtons.forEach((btn) => {
+                        const selected = btn.dataset.uibmsTab === target;
+                        btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+                        btn.tabIndex = selected ? 0 : -1;
+                        if (selected && focus) btn.focus();
+                    });
+                    tabPanels.forEach((panel) => {
+                        panel.hidden = panel.dataset.uibmsTabPanel !== target;
+                    });
+                    if (saveBar) {
+                        saveBar.hidden = target === 'migration';
+                    }
+                    if (updateHash && window.history && window.history.replaceState) {
+                        const nextUrl = window.location.pathname + window.location.search + '#tab=' + encodeURIComponent(target);
+                        window.history.replaceState(null, '', nextUrl);
+                    }
+                };
+                const readHashTab = () => {
+                    const raw = window.location.hash ? window.location.hash.slice(1) : '';
+                    const match = raw.match(/^(?:tab=)?([a-z0-9_-]+)$/i);
+                    return match && tabIds.includes(match[1]) ? match[1] : tabIds[0];
+                };
+                tabButtons.forEach((btn, idx) => {
+                    btn.addEventListener('click', () => activateTab(btn.dataset.uibmsTab, false, true));
+                    btn.addEventListener('keydown', (event) => {
+                        let next = -1;
+                        if (event.key === 'ArrowRight') next = (idx + 1) % tabButtons.length;
+                        else if (event.key === 'ArrowLeft') next = (idx - 1 + tabButtons.length) % tabButtons.length;
+                        else if (event.key === 'Home') next = 0;
+                        else if (event.key === 'End') next = tabButtons.length - 1;
+                        if (next !== -1) {
+                            event.preventDefault();
+                            activateTab(tabButtons[next].dataset.uibmsTab, true, true);
+                        }
+                    });
+                });
+                window.addEventListener('hashchange', () => activateTab(readHashTab(), false, false));
+                activateTab(readHashTab(), false, false);
+            }
+
+            if (settingsForm && dirtyNotice) {
+                const markDirty = (event) => {
+                    if (event.target && event.target.name && event.target.name.startsWith('uibms_seo_settings[')) {
+                        dirtyNotice.hidden = false;
+                    }
+                };
+                settingsForm.addEventListener('input', markDirty);
+                settingsForm.addEventListener('change', markDirty);
+                settingsForm.addEventListener('submit', () => {
+                    dirtyNotice.hidden = true;
+                });
+            }
+        }
+
         const identity = document.querySelector('#uibms_identity_type');
         if (identity) {
             const updateBusiness = () => {
