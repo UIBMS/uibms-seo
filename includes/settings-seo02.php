@@ -49,8 +49,12 @@ function sanitize_seo02_settings( array $input, array $result ): array {
         require_once __DIR__ . '/business.php';
         $result['business'] = sanitize_business_settings( $input['business'] ?? $result['business'] ?? array(), $result['identity_type'] );
         if ( !business_ready( $result['identity_type'], $result['business'] ) ) {
-            add_settings_error( SETTINGS_KEY, 'uibms_business_incomplete',
-                __( 'Business details saved but not published. Confirm the public information and complete the required address or service areas.', 'uibms-seo' ), 'warning' );
+            add_settings_error(
+                SETTINGS_KEY,
+                'uibms_business_incomplete',
+                __( 'Business details saved but not published. Confirm the public information and complete the required address or service areas.', 'uibms-seo' ),
+                'warning'
+            );
         }
     }
     // When another identity mode is selected, keep previously configured
@@ -95,8 +99,12 @@ function schema_options( string $selected, string $automatic ): void {
     foreach ( $groups as $group => $types ) {
         printf( '<optgroup label="%s">', esc_attr( $group ) );
         foreach ( $types as $type ) {
-            printf( '<option value="%s" %s>%s</option>', esc_attr( $type ), selected( $selected, $type, false ),
-                esc_html( preg_replace( '/([a-z])([A-Z])/', '$1 $2', $type ) ) );
+            printf(
+                '<option value="%s" %s>%s</option>',
+                esc_attr( $type ),
+                selected( $selected, $type, false ),
+                esc_html( preg_replace( '/([a-z])([A-Z])/', '$1 $2', $type ) )
+            );
         }
         echo '</optgroup>';
     }
@@ -119,9 +127,15 @@ function seo02_settings_sections( array $options ): void {
             <tr><th scope="row"><label for="uibms_identity_type"><?php esc_html_e( 'Website represents', 'uibms-seo' ); ?></label></th><td>
                 <select id="uibms_identity_type" name="uibms_seo_settings[identity_type]">
                     <option value=""><?php esc_html_e( 'Website only (automatic)', 'uibms-seo' ); ?></option>
-                    <?php foreach ( array('Organization' => __( 'Organization', 'uibms-seo' ), 'Person' => __( 'Person', 'uibms-seo' ),
+                    <?php
+                    $identity_options = array(
+                        'Organization' => __( 'Organization', 'uibms-seo' ),
+                        'Person' => __( 'Person', 'uibms-seo' ),
                         'LocalBusiness' => __( 'Local business (public premises)', 'uibms-seo' ),
-                        'ServiceAreaBusiness' => __( 'Service-area business (no public premises)', 'uibms-seo' )) as $value => $label ) : ?>
+                        'ServiceAreaBusiness' => __( 'Service-area business (no public premises)', 'uibms-seo' ),
+                    );
+                    foreach ( $identity_options as $value => $label ) :
+                        ?>
                         <option value="<?php echo esc_attr( $value ); ?>" <?php selected( $options['identity_type'], $value ); ?>><?php echo esc_html( $label ); ?></option>
                     <?php endforeach; ?>
                 </select>
@@ -215,7 +229,8 @@ function classic_schema_controls( \WP_Post $post, array $meta ): void {
                 ?>
             </select></p>
         <p class="description"><?php esc_html_e( 'Choose only a type that accurately describes the visible content. Rich results are not guaranteed. Required entity data must be present for output.', 'uibms-seo' ); ?></p>
-        <?php foreach ( schema_properties() as $property => $definition ) :
+        <?php
+        foreach ( schema_properties() as $property => $definition ) :
             $types = array();
             foreach ( schema_registry() as $type => $entry ) {
                 if ( in_array( $property, $entry['fields'], true ) ) {
@@ -223,9 +238,7 @@ function classic_schema_controls( \WP_Post $post, array $meta ): void {
                 }
             }
             ?>
-            <div data-uibms-schema-property="<?php echo esc_attr( implode( ',', $types ) ); ?>" <?php if ( !in_array( $current, $types, true ) ) {
-            echo 'hidden';
-        } ?>>
+            <div data-uibms-schema-property="<?php echo esc_attr( implode( ',', $types ) ); ?>" <?php echo in_array( $current, $types, true ) ? '' : 'hidden'; ?>>
                 <?php classic_text( $meta, '_uibms_seo_schema_' . $property, $definition['label'], 'name' === $property ? __( 'Inherit page title', 'uibms-seo' ) : '' ); ?>
             </div>
         <?php endforeach; ?>

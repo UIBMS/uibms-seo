@@ -86,9 +86,16 @@ function business_settings_rows( array $options ): void {
     </td></tr>
     <tr data-uibms-business-row="local"><th scope="row"><?php esc_html_e( 'Public business address', 'uibms-seo' ); ?></th><td>
         <div class="uibms-business-fields">
-            <?php foreach ( array('streetAddress' => __( 'Street address', 'uibms-seo' ), 'addressLocality' => __( 'City / locality', 'uibms-seo' ),
-                'addressRegion' => __( 'Region', 'uibms-seo' ), 'postalCode' => __( 'Postal code', 'uibms-seo' ),
-                'addressCountry' => __( 'Country (two-letter ISO code)', 'uibms-seo' )) as $key => $label ) : ?>
+            <?php
+            $address_fields = array(
+                'streetAddress' => __( 'Street address', 'uibms-seo' ),
+                'addressLocality' => __( 'City / locality', 'uibms-seo' ),
+                'addressRegion' => __( 'Region', 'uibms-seo' ),
+                'postalCode' => __( 'Postal code', 'uibms-seo' ),
+                'addressCountry' => __( 'Country (two-letter ISO code)', 'uibms-seo' ),
+            );
+            foreach ( $address_fields as $key => $label ) :
+                ?>
                 <?php business_setting_input( 'address][' . $key, $label, $address[$key] ?? '', 'text', '', 'streetAddress' === $key ); ?>
             <?php endforeach; ?>
         </div>

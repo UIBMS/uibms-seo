@@ -15,8 +15,10 @@ defined( 'ABSPATH' ) || exit;
  * @return array
  */
 function public_types(): array {
-    return array_filter( get_post_types( array('public' => true), 'objects' ),
-        static fn( $type ) => eligible_type( $type->name ) );
+    return array_filter(
+        get_post_types( array('public' => true), 'objects' ),
+        static fn( $type ) => eligible_type( $type->name )
+    );
 }
 
 /**
@@ -26,9 +28,12 @@ function public_types(): array {
  */
 function public_taxonomies(): array {
     $types = array_keys( public_types() );
-    return array_filter( get_taxonomies( array('public' => true), 'objects' ), static function ( $tax ) use ( $types ) {
-        return is_taxonomy_viewable( $tax ) && (bool) array_intersect( $tax->object_type, $types );
-    } );
+    return array_filter(
+        get_taxonomies( array('public' => true), 'objects' ),
+        static function ( $tax ) use ( $types ) {
+            return is_taxonomy_viewable( $tax ) && (bool) array_intersect( $tax->object_type, $types );
+        }
+    );
 }
 
 /**
@@ -95,23 +100,34 @@ function sitemap_taxonomies( array $taxonomies ): array {
  * @return array
  */
 function sitemap_exclude_meta( array $args, array $keys ): array {
-    if ( $keys === array('_uibms_seo_index' => 'noindex', '_uibms_seo_sitemap_exclude' => '1')
+    if ( array('_uibms_seo_index' => 'noindex', '_uibms_seo_sitemap_exclude' => '1') === $keys
         && empty( $args['suppress_filters'] ) ) {
         $args['_uibms_seo_eligible_only'] = true;
         return $args;
     }
     // Preserve the old API behavior for a caller deliberately suppressing filters.
-    $query = array('relation' => 'AND');
+    $clauses = array();
     if ( !empty( $args['meta_query'] ) && is_array( $args['meta_query'] ) ) {
-        $query[] = $args['meta_query'];
+        $clauses[] = $args['meta_query'];
     }
     foreach ( $keys as $key => $value ) {
-        $query[] = array('relation' => 'OR',
-            array('key' => $key, 'compare' => 'NOT EXISTS'),
-            array('key' => $key, 'value' => $value, 'compare' => '!='));
+        $clauses[] = array_merge(
+            array( 'relation' => 'OR' ),
+            array(
+                array(
+                    'key' => $key,
+                    'compare' => 'NOT EXISTS',
+                ),
+                array(
+                    'key' => $key,
+                    'value' => $value,
+                    'compare' => '!=',
+                ),
+            )
+        );
     }
     // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Fallback only when caller sets suppress_filters => true.
-    $args['meta_query'] = $query;
+    $args['meta_query'] = array_merge( array('relation' => 'AND'), $clauses );
     return $args;
 }
 
@@ -129,7 +145,14 @@ function sitemap_exclusion_sql( string $kind ): string {
     $outer_id = 'post' === $kind ? 'ID' : 'term_id';
     return $wpdb->prepare(
         'NOT EXISTS (SELECT 1 FROM %i AS uibms_excluded_meta WHERE uibms_excluded_meta.%i = %i.%i AND ((uibms_excluded_meta.meta_key = %s AND uibms_excluded_meta.meta_value = %s) OR (uibms_excluded_meta.meta_key = %s AND uibms_excluded_meta.meta_value = %s)))',
-        $table, $id, $outer_table, $outer_id, '_uibms_seo_index', 'noindex', '_uibms_seo_sitemap_exclude', '1'
+        $table,
+        $id,
+        $outer_table,
+        $outer_id,
+        '_uibms_seo_index',
+        'noindex',
+        '_uibms_seo_sitemap_exclude',
+        '1'
     );
 }
 
@@ -188,11 +211,10 @@ function sitemap_term_membership_changed( $meta_id, int $id, string $key ): void
 /**
  * Sitemap post args.
  *
- * @param array  $args Args.
- * @param string $type Type.
+ * @param array $args Args.
  * @return array
  */
-function sitemap_post_args( array $args, string $type ): array {
+function sitemap_post_args( array $args ): array {
     if ( !output_enabled() ) {
         return $args;
     }
@@ -206,11 +228,10 @@ function sitemap_post_args( array $args, string $type ): array {
 /**
  * Sitemap term args.
  *
- * @param array  $args     Args.
- * @param string $taxonomy Taxonomy.
+ * @param array $args Args.
  * @return array
  */
-function sitemap_term_args( array $args, string $taxonomy ): array {
+function sitemap_term_args( array $args ): array {
     if ( !output_enabled() ) {
         return $args;
     }
@@ -250,7 +271,8 @@ function sitemap_image_urls( \WP_Post $post ): array {
         // Stored static content only: no shortcode execution, HTTP probes or rendering.
         $html = new \WP_HTML_Tag_Processor( substr( $post->post_content, 0, 262144 ) );
         $native_checks = 0;
-        while ( count( $urls ) < 20 && $html->next_tag( 'IMG' ) ) {
+        $url_count = count( $urls );
+        while ( $url_count < 20 && $html->next_tag( 'IMG' ) ) {
             if ( hidden_media_tag( $html ) || in_array( $html->get_attribute( 'role' ), array('presentation', 'none'), true ) ) {
                 continue;
             }
@@ -284,6 +306,7 @@ function sitemap_image_urls( \WP_Post $post ): array {
                 }
             }
             $urls[] = $url;
+            ++$url_count;
         }
     }
     return array_slice( array_values( array_unique( array_filter( $urls, static fn( $url ) => strlen( $url ) <= 2048 ) ) ), 0, 20 );
@@ -294,10 +317,9 @@ function sitemap_image_urls( \WP_Post $post ): array {
  *
  * @param array    $entry Entry.
  * @param \WP_Post $post  Post.
- * @param string   $type  Type.
  * @return array
  */
-function sitemap_entry( array $entry, \WP_Post $post, string $type ): array {
+function sitemap_entry( array $entry, \WP_Post $post ): array {
     if ( !output_enabled() || !using_native_extension() ) {
         return $entry;
     }
@@ -427,10 +449,10 @@ function register_sitemap_hooks(): void {
     add_filter( 'wp_sitemaps_add_provider', __NAMESPACE__ . '\sitemap_provider', 99, 2 );
     add_filter( 'wp_sitemaps_post_types', __NAMESPACE__ . '\sitemap_types', 99 );
     add_filter( 'wp_sitemaps_taxonomies', __NAMESPACE__ . '\sitemap_taxonomies', 99 );
-    add_filter( 'wp_sitemaps_posts_query_args', __NAMESPACE__ . '\sitemap_post_args', 99, 2 );
-    add_filter( 'wp_sitemaps_taxonomies_query_args', __NAMESPACE__ . '\sitemap_term_args', 99, 2 );
+    add_filter( 'wp_sitemaps_posts_query_args', __NAMESPACE__ . '\sitemap_post_args', 99, 1 );
+    add_filter( 'wp_sitemaps_taxonomies_query_args', __NAMESPACE__ . '\sitemap_term_args', 99, 1 );
     add_filter( 'wp_sitemaps_max_urls', __NAMESPACE__ . '\sitemap_page_size', 99, 2 );
-    add_filter( 'wp_sitemaps_posts_entry', __NAMESPACE__ . '\sitemap_entry', 99, 3 );
+    add_filter( 'wp_sitemaps_posts_entry', __NAMESPACE__ . '\sitemap_entry', 99, 2 );
     add_filter( 'wp_sitemaps_taxonomies_entry', __NAMESPACE__ . '\sitemap_term_entry', 99, 4 );
     add_filter( 'wp_sitemaps_posts_show_on_front_entry', __NAMESPACE__ . '\sitemap_home_entry', 99 );
     add_filter( 'wp_sitemaps_users_entry', __NAMESPACE__ . '\sitemap_user_entry', 99, 2 );

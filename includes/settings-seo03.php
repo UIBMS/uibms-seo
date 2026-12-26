@@ -127,11 +127,23 @@ function seo03_settings_sections( array $options ): void {
             <p class="notice notice-warning inline"><?php echo esc_html( sprintf( __( 'Existing or ambiguous rules retained for: %s. Review the live robots.txt file before relying on these preferences.', 'uibms-seo' ), implode( ', ', $plan['skipped'] ) ) ); ?></p>
         <?php endif; ?>
         <table class="form-table" role="presentation">
-            <?php foreach ( array(
-                'traditional' => array(__( 'Traditional and shared search crawlers', 'uibms-seo' ), __( 'Googlebot and Bingbot also support AI search features. Brave follows Googlebot restrictions; not every engine has a separate crawler control.', 'uibms-seo' )),
-                'ai_search' => array(__( 'Dedicated AI search crawlers', 'uibms-seo' ), __( 'ChatGPT Search, Perplexity and Claude Search have documented search crawler tokens.', 'uibms-seo' )),
-                'training' => array(__( 'AI model training and related usage', 'uibms-seo' ), __( 'Google-Extended also controls certain non-Search grounding uses. User-initiated fetchers and other providers may use different rules.', 'uibms-seo' )),
-            ) as $key => list($label, $help) ) : ?>
+            <?php
+            $crawler_groups = array(
+                'traditional' => array(
+                    __( 'Traditional and shared search crawlers', 'uibms-seo' ),
+                    __( 'Googlebot and Bingbot also support AI search features. Brave follows Googlebot restrictions; not every engine has a separate crawler control.', 'uibms-seo' ),
+                ),
+                'ai_search' => array(
+                    __( 'Dedicated AI search crawlers', 'uibms-seo' ),
+                    __( 'ChatGPT Search, Perplexity and Claude Search have documented search crawler tokens.', 'uibms-seo' ),
+                ),
+                'training' => array(
+                    __( 'AI model training and related usage', 'uibms-seo' ),
+                    __( 'Google-Extended also controls certain non-Search grounding uses. User-initiated fetchers and other providers may use different rules.', 'uibms-seo' ),
+                ),
+            );
+            foreach ( $crawler_groups as $key => list($label, $help) ) :
+                ?>
                 <tr><th scope="row"><label for="uibms_crawler_<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th>
                     <td><?php crawler_policy_select( 'uibms_crawler_' . $key, 'uibms_seo_settings[crawler_categories][' . $key . ']', $categories[$key] ); ?>
                         <p class="description"><?php echo esc_html( $help ); ?></p></td></tr>
@@ -153,10 +165,14 @@ function seo03_settings_sections( array $options ): void {
             <details class="uibms-seo-subsection uibms-seo-robots-preview">
                 <summary><?php esc_html_e( 'Local generated robots.txt preview', 'uibms-seo' ); ?></summary>
                 <p class="description"><?php esc_html_e( 'Preview of the saved settings and local filters, not a live network test.', 'uibms-seo' ); ?></p>
-                <?php $preview = get_option( 'blog_public' ) && output_enabled() && apply_filters( 'uibms_seo_robots_managed', true )
-                    ? robots_append_blocks( $robots, crawler_effective_policies( $options ) ) : $robots; ?>
+                <?php
+                $preview = get_option( 'blog_public' ) && output_enabled() && apply_filters( 'uibms_seo_robots_managed', true )
+                    ? robots_append_blocks( $robots, crawler_effective_policies( $options ) ) : $robots;
+                ?>
                 <textarea class="large-text code" rows="8" readonly aria-label="<?php esc_attr_e( 'Local robots.txt preview', 'uibms-seo' ); ?>"><?php echo esc_textarea( substr( $preview, 0, 16384 ) ); ?></textarea>
-                <?php if ( strlen( $preview ) > 16384 ) : ?><p class="description"><?php esc_html_e( 'Preview truncated; see the live file for the complete policy.', 'uibms-seo' ); ?></p><?php endif; ?>
+                <?php if ( strlen( $preview ) > 16384 ) : ?>
+                    <p class="description"><?php esc_html_e( 'Preview truncated; see the live file for the complete policy.', 'uibms-seo' ); ?></p>
+                <?php endif; ?>
             </details>
         <?php endif; ?>
         <h3 class="uibms-seo-subheading"><?php esc_html_e( 'Additional discovery', 'uibms-seo' ); ?></h3>
@@ -173,7 +189,8 @@ function seo03_settings_sections( array $options ): void {
                         <?php
                         /* translators: 1: number of queued URLs, 2: number of discarded URLs. */
                         echo esc_html( sprintf( __( ' — %1$d queued, %2$d discarded', 'uibms-seo' ), count( (array) $state['queue'] ), (int) $state['dropped'] ) );
-                        ?></p>
+                        ?>
+                    </p>
                     <p><?php echo esc_html( indexnow_status_label( (string) ( $last['status'] ?? '' ) ) ); ?>
                         <?php if ( !empty( $last['time'] ) ) : ?>
                             <span class="description"><?php echo esc_html( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $last['time'] ) ); ?></span>
