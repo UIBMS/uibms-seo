@@ -32,11 +32,15 @@ function sanitize_settings( $input ): array {
  * Register settings.
  */
 function register_settings(): void {
-    register_setting( 'uibms_seo', SETTINGS_KEY, array(
-        'type' => 'array',
-        'default' => defaults(),
-        'sanitize_callback' => __NAMESPACE__ . '\sanitize_settings',
-    ) );
+    register_setting(
+        'uibms_seo',
+        SETTINGS_KEY,
+        array(
+            'type' => 'array',
+            'default' => defaults(),
+            'sanitize_callback' => __NAMESPACE__ . '\sanitize_settings',
+        )
+    );
 }
 
 /**
@@ -130,13 +134,9 @@ function image_control( string $name, int $id ): void {
     ?>
     <div data-uibms-image>
         <input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( (string) $id ); ?>" data-uibms-image-id>
-        <p data-uibms-image-preview><?php if ( $id ) {
-            echo wp_get_attachment_image( $id, 'thumbnail' );
-        } ?></p>
+        <p data-uibms-image-preview><?php echo $id ? wp_get_attachment_image( $id, 'thumbnail' ) : ''; ?></p>
         <button type="button" class="button" data-uibms-image-select><?php esc_html_e( 'Select image', 'uibms-seo' ); ?></button>
-        <button type="button" class="button-link" data-uibms-image-remove <?php if ( !$id ) {
-            echo 'hidden';
-        } ?>><?php esc_html_e( 'Reset to automatic', 'uibms-seo' ); ?></button>
+        <button type="button" class="button-link" data-uibms-image-remove <?php echo $id ? '' : 'hidden'; ?>><?php esc_html_e( 'Reset to automatic', 'uibms-seo' ); ?></button>
     </div>
     <?php
 }
@@ -160,8 +160,13 @@ function enqueue_editor(): void {
     if ( !$screen || 'post' !== $screen->base || !rest_meta_supported( (string) $screen->post_type ) ) {
         return;
     }
-    wp_enqueue_script( 'uibms-seo-editor', plugins_url( 'assets/editor.js', FILE ),
-        array('wp-plugins', 'wp-edit-post', 'wp-editor', 'wp-element', 'wp-components', 'wp-data', 'wp-block-editor', 'wp-api-fetch', 'wp-i18n'), VERSION, true );
+    wp_enqueue_script(
+        'uibms-seo-editor',
+        plugins_url( 'assets/editor.js', FILE ),
+        array('wp-plugins', 'wp-edit-post', 'wp-editor', 'wp-element', 'wp-components', 'wp-data', 'wp-block-editor', 'wp-api-fetch', 'wp-i18n'),
+        VERSION,
+        true
+    );
     wp_localize_script( 'uibms-seo-editor', 'uibmsSEO', array('outputEnabled' => output_enabled() ? '1' : '0', 'schema' => schema_ui_config(), 'previewNeedsContent' => ( str_contains( settings()['title_template'], '{excerpt}' ) || str_contains( settings()['description_template'], '{excerpt}' ) ) ? '1' : '0') );
     wp_set_script_translations( 'uibms-seo-editor', 'uibms-seo' );
 }
@@ -221,7 +226,7 @@ function classic_box( \WP_Post $post ): void {
         <?php classic_text( $meta, '_uibms_seo_description', __( 'Meta description', 'uibms-seo' ), $resolved['automatic_description'], true ); ?>
         <?php classic_count( 'description', $resolved['description'] ); ?>
         <details><summary><?php esc_html_e( 'Search preview', 'uibms-seo' ); ?></summary>
-            <p data-uibms-preview-url><?php echo esc_html( $resolved['canonical'] ?: get_permalink( $post ) ); ?></p>
+            <p data-uibms-preview-url><?php echo esc_html( $resolved['canonical'] ? $resolved['canonical'] : get_permalink( $post ) ); ?></p>
             <p><strong data-uibms-preview-title><?php echo esc_html( $resolved['title'] ); ?></strong></p>
             <p data-uibms-preview-description><?php echo esc_html( $resolved['description'] ); ?></p>
             <p class="description"><?php esc_html_e( 'Illustrative preview. Actual search results may differ.', 'uibms-seo' ); ?></p>

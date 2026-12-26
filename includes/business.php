@@ -15,11 +15,13 @@ defined( 'ABSPATH' ) || exit;
  * @return array
  */
 function business_types(): array {
-    return array('LocalBusiness', 'Restaurant', 'Hotel', 'Store', 'TravelAgency',
+    return array(
+        'LocalBusiness', 'Restaurant', 'Hotel', 'Store', 'TravelAgency',
         'RealEstateAgent', 'AutoRepair', 'HomeAndConstructionBusiness',
         'Electrician', 'Plumber', 'HealthAndBeautyBusiness', 'MedicalClinic',
         'Dentist', 'LegalService', 'AccountingService', 'EntertainmentBusiness',
-        'SportsActivityLocation', 'FinancialService');
+        'SportsActivityLocation', 'FinancialService',
+    );
 }
 
 /**
@@ -223,7 +225,8 @@ function business_hours( $input ): array {
             }
         }
         if ( $overlap ) {
-            $conflicts[$day] = $conflicts[$next_day] = true;
+            $conflicts[$day] = true;
+            $conflicts[$next_day] = true;
         }
     }
     return array_diff_key( $result, $conflicts );
@@ -306,14 +309,18 @@ function business_hours_schema( array $hours ): array {
         $intervals = match ( $row['mode'] ) {
             'closed' => array(array('00:00', '00:00')),
             'all_day' => array(array('00:00', '23:59')),
-            default => array([$row['opens'], $row['closes']]),
+            default => array(array($row['opens'], $row['closes'])),
         };
         if ( isset( $row['opens2'], $row['closes2'] ) ) {
             $intervals[] = array($row['opens2'], $row['closes2']);
         }
         foreach ( $intervals as list($opens, $closes) ) {
-            $nodes[] = array('@type' => 'OpeningHoursSpecification', 'dayOfWeek' => 'https://schema.org/' . $day,
-                'opens' => $opens, 'closes' => $closes);
+            $nodes[] = array(
+                '@type' => 'OpeningHoursSpecification',
+                'dayOfWeek' => 'https://schema.org/' . $day,
+                'opens' => $opens,
+                'closes' => $closes,
+            );
         }
     }
     return $nodes;
@@ -331,13 +338,21 @@ function business_hours_schema( array $hours ): array {
  */
 function business_identity_nodes( string $mode, array $options, string $base, string $name, bool $details ): array {
     $business = sanitize_business_settings( $options['business'] ?? array(), $mode );
-    $name = business_text( $options['identity_name'] ?? '' ) ?: $name;
+    $business_name = business_text( $options['identity_name'] ?? '' );
+    $name = '' !== $business_name ? $business_name : $name;
     if ( '' === $name || !business_ready( $mode, $business ) ) {
         return array();
     }
-    $identity = array('@type' => $details && 'LocalBusiness' === $mode ? $business['type'] : 'Organization',
-        '@id' => $base . '#identity', 'name' => $name, 'url' => $base);
-    $logo = public_image( (int) $options['identity_image'] ) ?: public_image( (int) get_theme_mod( 'custom_logo', 0 ) );
+    $identity = array(
+        '@type' => $details && 'LocalBusiness' === $mode ? $business['type'] : 'Organization',
+        '@id' => $base . '#identity',
+        'name' => $name,
+        'url' => $base,
+    );
+    $logo = public_image( (int) $options['identity_image'] );
+    if ( !$logo ) {
+        $logo = public_image( (int) get_theme_mod( 'custom_logo', 0 ) );
+    }
     if ( $logo ) {
         $identity['logo'] = $logo['url'];
     }
@@ -362,8 +377,11 @@ function business_identity_nodes( string $mode, array $options, string $base, st
     if ( 'LocalBusiness' === $mode ) {
         $identity['address'] = array('@type' => 'PostalAddress') + $business['address'];
         if ( isset( $business['latitude'], $business['longitude'] ) ) {
-            $identity['geo'] = array('@type' => 'GeoCoordinates', 'latitude' => (float) $business['latitude'],
-                'longitude' => (float) $business['longitude']);
+            $identity['geo'] = array(
+                '@type' => 'GeoCoordinates',
+                'latitude' => (float) $business['latitude'],
+                'longitude' => (float) $business['longitude'],
+            );
         }
         $hours = business_hours_schema( $business['hours'] );
         if ( $hours ) {
@@ -372,9 +390,13 @@ function business_identity_nodes( string $mode, array $options, string $base, st
     }
     $nodes = array($identity);
     if ( '' !== $business['service_type'] ) {
-        $service = array('@type' => 'Service', '@id' => $base . '#service',
-            'name' => $business['service_type'], 'serviceType' => $business['service_type'],
-            'provider' => array('@id' => $identity['@id']));
+        $service = array(
+            '@type' => 'Service',
+            '@id' => $base . '#service',
+            'name' => $business['service_type'],
+            'serviceType' => $business['service_type'],
+            'provider' => array('@id' => $identity['@id']),
+        );
         if ( $business['areas'] ) {
             $service['areaServed'] = $business['areas'];
         }

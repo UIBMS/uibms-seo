@@ -92,37 +92,57 @@ function maybe_discovery_endpoint(): void {
 
 add_filter( 'robots_txt', __NAMESPACE__ . '\lazy_robots_output', PHP_INT_MAX, 2 );
 add_action( 'template_redirect', __NAMESPACE__ . '\maybe_discovery_endpoint', 1 );
-add_action( INDEXNOW_HOOK, static function () {
-    if ( !wp_doing_cron() ) {
-        return;
-    }
-    load_discovery_modules();
-    indexnow_dispatch();
-} );
-add_action( 'update_option_' . SETTINGS_KEY, static function ( $old, $new_value, $option ) {
-    if ( !empty( $old['indexnow_enabled'] ) || !empty( $new_value['indexnow_enabled'] ) ) {
+add_action(
+    INDEXNOW_HOOK,
+    static function () {
+        if ( !wp_doing_cron() ) {
+            return;
+        }
         load_discovery_modules();
-        indexnow_settings_changed( $old, $new_value, $option );
+        indexnow_dispatch();
     }
-}, 10, 3 );
-add_action( 'update_option_blog_public', static function ( $old, $new_value ) {
-    if ( !$new_value && ( !empty( settings()['indexnow_enabled'] ) || get_option( INDEXNOW_STATE, false ) !== false ) ) {
-        load_discovery_modules();
-        indexnow_privacy_changed( $old, $new_value );
+);
+add_action(
+    'update_option_' . SETTINGS_KEY,
+    static function ( $old, $new_value ) {
+        if ( !empty( $old['indexnow_enabled'] ) || !empty( $new_value['indexnow_enabled'] ) ) {
+            load_discovery_modules();
+            indexnow_settings_changed( $old, $new_value );
+        }
+    },
+    10,
+    2
+);
+add_action(
+    'update_option_blog_public',
+    static function ( $old, $new_value ) {
+        if ( !$new_value && ( !empty( settings()['indexnow_enabled'] ) || get_option( INDEXNOW_STATE, false ) !== false ) ) {
+            load_discovery_modules();
+            indexnow_privacy_changed( $old, $new_value );
+        }
+    },
+    10,
+    2
+);
+register_deactivation_hook(
+    FILE,
+    static function () {
+        if ( !empty( settings()['indexnow_enabled'] ) || get_option( INDEXNOW_STATE, false ) !== false || wp_next_scheduled( INDEXNOW_HOOK ) ) {
+            load_discovery_modules();
+            indexnow_clear_pending();
+        }
     }
-}, 10, 2 );
-register_deactivation_hook( FILE, static function () {
-    if ( !empty( settings()['indexnow_enabled'] ) || get_option( INDEXNOW_STATE, false ) !== false || wp_next_scheduled( INDEXNOW_HOOK ) ) {
-        load_discovery_modules();
-        indexnow_clear_pending();
-    }
-} );
-add_action( 'init', static function () {
-    if ( !empty( settings()['indexnow_enabled'] ) ) {
-        load_discovery_modules();
-        register_indexnow_content_hooks();
-    }
-}, 101 );
+);
+add_action(
+    'init',
+    static function () {
+        if ( !empty( settings()['indexnow_enabled'] ) ) {
+            load_discovery_modules();
+            register_indexnow_content_hooks();
+        }
+    },
+    101
+);
 
 register_sitemap_hooks();
 add_action( 'init', __NAMESPACE__ . '\register_term_editor', 99 );
@@ -142,10 +162,13 @@ if ( is_admin() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
     add_action( 'enqueue_block_editor_assets', __NAMESPACE__ . '\enqueue_editor' );
     add_action( 'add_meta_boxes', __NAMESPACE__ . '\register_classic_box', 10, 2 );
     add_action( 'save_post', __NAMESPACE__ . '\save_classic_metadata', 10, 2 );
-    add_action( 'wp_ajax_uibms_seo_migration', static function () {
-        require_once __DIR__ . '/includes/migration.php';
-        migration_ajax();
-    } );
+    add_action(
+        'wp_ajax_uibms_seo_migration',
+        static function () {
+            require_once __DIR__ . '/includes/migration.php';
+            migration_ajax();
+        }
+    );
     if ( defined( 'WP_CLI' ) && WP_CLI ) {
         load_settings_modules();
         require_once __DIR__ . '/includes/migration.php';

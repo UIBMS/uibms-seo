@@ -51,8 +51,10 @@ final class Image_Sitemap_Renderer extends \WP_Sitemaps_Renderer {
             return $xml;
         }
         $ns = 'http://www.google.com/schemas/sitemap-image/1.1';
-        // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Native PHP DOMDocument property.
-        $document->documentElement->setAttributeNS( 'http://www.w3.org/2000/xmlns/', 'xmlns:image', $ns );
+        $root = $document->getElementsByTagNameNS( 'http://www.sitemaps.org/schemas/sitemap/0.9', 'urlset' )->item( 0 );
+        if ( $root instanceof \DOMElement ) {
+            $root->setAttributeNS( 'http://www.w3.org/2000/xmlns/', 'xmlns:image', $ns );
+        }
         $nodes = $document->getElementsByTagNameNS( 'http://www.sitemaps.org/schemas/sitemap/0.9', 'url' );
         foreach ( $nodes as $index => $node ) {
             foreach ( $images[$index] ?? array() as $url ) {
@@ -66,6 +68,7 @@ final class Image_Sitemap_Renderer extends \WP_Sitemaps_Renderer {
                 $node->appendChild( $image );
             }
         }
-        return $document->saveXML() ?: $xml;
+        $saved = $document->saveXML();
+        return false !== $saved && '' !== $saved ? $saved : $xml;
     }
 }

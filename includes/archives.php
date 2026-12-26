@@ -54,14 +54,23 @@ function term_metadata( \WP_Term $term ): array {
     $tokens = array('{title}' => $name, '{site}' => plain( get_bloginfo( 'name', 'raw' ) ), '{tagline}' => plain( get_bloginfo( 'description', 'raw' ) ), '{excerpt}' => $description);
     $options = settings();
     $title = template( (string) $options['title_template'], $tokens );
-    if ( $options['title_template'] === defaults()['title_template'] ) {
+    if ( defaults()['title_template'] === $options['title_template'] ) {
         $title = $name . ( $tokens['{site}'] && $tokens['{site}'] !== $name ? ' – ' . $tokens['{site}'] : '' );
     }
-    $title = plain( $meta['_uibms_seo_title'] ) ?: ( $title ? $title : $name );
-    $description = plain( $meta['_uibms_seo_description'] ) ?: template( (string) $options['description_template'], $tokens );
-    return array('title' => $title, 'description' => $description, 'canonical' => $meta['_uibms_seo_canonical'],
-        'noindex' => 'noindex' === $meta['_uibms_seo_index'], 'nofollow' => 'nofollow' === $meta['_uibms_seo_follow'],
-        'social_title' => $title, 'social_description' => $description, 'image' => public_image( (int) $options['social_image'] ));
+    $custom_title = plain( $meta['_uibms_seo_title'] );
+    $title = '' !== $custom_title ? $custom_title : ( '' !== $title ? $title : $name );
+    $custom_description = plain( $meta['_uibms_seo_description'] );
+    $description = '' !== $custom_description ? $custom_description : template( (string) $options['description_template'], $tokens );
+    return array(
+        'title' => $title,
+        'description' => $description,
+        'canonical' => $meta['_uibms_seo_canonical'],
+        'noindex' => 'noindex' === $meta['_uibms_seo_index'],
+        'nofollow' => 'nofollow' === $meta['_uibms_seo_follow'],
+        'social_title' => $title,
+        'social_description' => $description,
+        'image' => public_image( (int) $options['social_image'] ),
+    );
 }
 
 /**
@@ -205,9 +214,16 @@ function archive_metadata(): ?array {
     } elseif ( is_post_type_archive() && $object instanceof \WP_Post_Type ) {
         $description = plain( $object->description );
     }
-    return array('title' => '', 'description' => $description, 'canonical' => '',
-        'noindex' => false, 'nofollow' => false, 'social_title' => '', 'social_description' => $description,
-        'image' => public_image( (int) settings()['social_image'] ));
+    return array(
+        'title' => '',
+        'description' => $description,
+        'canonical' => '',
+        'noindex' => false,
+        'nofollow' => false,
+        'social_title' => '',
+        'social_description' => $description,
+        'image' => public_image( (int) settings()['social_image'] ),
+    );
 }
 
 /**
@@ -216,9 +232,17 @@ function archive_metadata(): ?array {
 function register_term_editor(): void {
     foreach ( public_taxonomies() as $taxonomy => $object ) {
         foreach ( term_fields() as $key => $kind ) {
-            register_term_meta( $taxonomy, $key, array('type' => 'string', 'single' => true,
-                'show_in_rest' => false, 'default' => '',
-                'sanitize_callback' => static fn( $value ) => sanitize_value( $kind, $value )) );
+            register_term_meta(
+                $taxonomy,
+                $key,
+                array(
+                    'type' => 'string',
+                    'single' => true,
+                    'show_in_rest' => false,
+                    'default' => '',
+                    'sanitize_callback' => static fn( $value ) => sanitize_value( $kind, $value ),
+                )
+            );
         }
         if ( is_admin() ) {
             add_action( $taxonomy . '_edit_form_fields', __NAMESPACE__ . '\term_editor', 10, 2 );
@@ -235,7 +259,7 @@ function register_term_editor(): void {
  */
 function term_editor( \WP_Term $term, string $taxonomy ): void {
     $object = get_taxonomy( $taxonomy );
-    if ( !$object || !current_user_can( $object->cap->edit_terms ) ) {
+    if ( !$object || !current_user_can( 'edit_term', $term->term_id ) ) {
         return;
     }
     ?>
