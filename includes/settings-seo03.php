@@ -110,10 +110,12 @@ function seo03_settings_sections( array $options ): void {
     $state = indexnow_state();
     $last = is_array( $state['last'] ) ? $state['last'] : array();
     ?>
-    <details class="uibms-seo-section">
-        <summary><strong><?php esc_html_e( 'Search & AI visibility', 'uibms-seo' ); ?></strong></summary>
+    <section class="uibms-seo-section" id="uibms-panel-visibility" role="tabpanel" aria-labelledby="uibms-tab-visibility" data-uibms-tab-panel="visibility">
+        <div class="uibms-seo-section-head">
+            <h2><?php esc_html_e( 'Search & AI visibility', 'uibms-seo' ); ?></h2>
+            <a class="button" href="<?php echo esc_url( indexnow_robots_url() ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'View live robots.txt', 'uibms-seo' ); ?></a>
+        </div>
         <p class="description"><?php esc_html_e( 'Allow means no additional UIBMS SEO restriction. It never removes existing robots.txt rules or overrides site privacy. These are voluntary crawler instructions, not access control or an indexing guarantee.', 'uibms-seo' ); ?></p>
-        <p><a href="<?php echo esc_url( indexnow_robots_url() ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'View live robots.txt', 'uibms-seo' ); ?></a></p>
         <?php if ( !get_option( 'blog_public' ) ) : ?>
             <p class="notice notice-warning inline"><?php esc_html_e( 'WordPress search visibility is disabled. UIBMS SEO will not modify crawler policy or publish discovery files.', 'uibms-seo' ); ?></p>
         <?php elseif ( !output_enabled() ) : ?>
@@ -206,6 +208,6 @@ function seo03_settings_sections( array $options ): void {
                 <?php endif; ?>
             </td></tr>
         </table>
-    </details>
+    </section>
     <?php
 }

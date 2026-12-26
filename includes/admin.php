@@ -73,53 +73,102 @@ function settings_page(): void {
     load_settings_modules();
     require_once __DIR__ . '/migration.php';
     $options = settings();
+    $is_active = output_enabled();
+    $tabs = array(
+        'general' => __( 'General', 'uibms-seo' ),
+        'metadata' => __( 'Metadata', 'uibms-seo' ),
+        'social' => __( 'Social sharing', 'uibms-seo' ),
+        'structured' => __( 'Structured data', 'uibms-seo' ),
+        'sitemaps' => __( 'Sitemaps', 'uibms-seo' ),
+        'verification' => __( 'Verification', 'uibms-seo' ),
+        'visibility' => __( 'Search & AI visibility', 'uibms-seo' ),
+        'migration' => __( 'Migration', 'uibms-seo' ),
+    );
     ?>
-    <div class="wrap uibms-seo-settings">
-        <h1><?php esc_html_e( 'SEO Settings', 'uibms-seo' ); ?></h1>
+    <div class="wrap uibms-seo-settings" data-uibms-tabs>
+        <div class="uibms-seo-header">
+            <h1 class="wp-heading-inline"><?php esc_html_e( 'SEO Settings', 'uibms-seo' ); ?></h1>
+            <span class="uibms-seo-version"><?php echo esc_html( VERSION ); ?></span>
+            <span class="uibms-seo-status <?php echo $is_active ? 'is-active' : 'is-paused'; ?>">
+                <span class="uibms-seo-status-dot" aria-hidden="true"></span>
+                <?php echo esc_html( $is_active ? __( 'Output enabled', 'uibms-seo' ) : __( 'Output paused', 'uibms-seo' ) ); ?>
+            </span>
+        </div>
+        <hr class="wp-header-end">
         <?php
         settings_errors();
         conflict_notice();
         ?>
-        <form action="options.php" method="post">
-            <?php settings_fields( 'uibms_seo' ); ?>
-            <details class="uibms-seo-section" open>
-                <summary><strong><?php esc_html_e( 'General', 'uibms-seo' ); ?></strong></summary>
-                <table class="form-table" role="presentation"><tr>
-                    <th scope="row"><?php esc_html_e( 'Metadata output', 'uibms-seo' ); ?></th>
-                    <td>
-                        <input type="hidden" name="uibms_seo_settings[output_enabled]" value="0">
-                        <label><input type="checkbox" name="uibms_seo_settings[output_enabled]" value="1" <?php checked( $options['output_enabled'] ); ?> <?php disabled( (bool) conflicts() ); ?>>
-                        <?php esc_html_e( 'Enable UIBMS SEO metadata', 'uibms-seo' ); ?></label>
-                        <p class="description"><?php esc_html_e( 'Known competing SEO plugins pause output automatically. Enabling after a conflict requires a deliberate save.', 'uibms-seo' ); ?></p>
-                    </td>
-                </tr></table>
-            </details>
-            <details class="uibms-seo-section">
-                <summary><strong><?php esc_html_e( 'Metadata', 'uibms-seo' ); ?></strong></summary>
-                <table class="form-table" role="presentation">
-                    <?php foreach ( array('title_template' => __( 'Title template', 'uibms-seo' ), 'description_template' => __( 'Description template', 'uibms-seo' )) as $key => $label ) : ?>
-                        <tr><th scope="row"><label for="<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th>
-                        <td><input class="regular-text" type="text" id="<?php echo esc_attr( $key ); ?>" name="uibms_seo_settings[<?php echo esc_attr( $key ); ?>]" value="<?php echo esc_attr( $options[$key] ); ?>" placeholder="<?php echo esc_attr( defaults()[$key] ); ?>"></td></tr>
-                    <?php endforeach; ?>
-                    <tr><th scope="row"><?php esc_html_e( 'Template variables', 'uibms-seo' ); ?></th>
-                    <td><code>{title}</code> <code>{site}</code> <code>{tagline}</code> <code>{excerpt}</code>
-                        <p class="description"><?php esc_html_e( 'Empty templates restore the defaults. Individual page overrides take precedence.', 'uibms-seo' ); ?></p></td></tr>
-                </table>
-            </details>
-            <details class="uibms-seo-section">
-                <summary><strong><?php esc_html_e( 'Social sharing', 'uibms-seo' ); ?></strong></summary>
-                <table class="form-table" role="presentation"><tr><th scope="row"><?php esc_html_e( 'Global fallback image', 'uibms-seo' ); ?></th><td>
-                    <?php image_control( 'uibms_seo_settings[social_image]', (int) $options['social_image'] ); ?>
-                    <p class="description"><?php esc_html_e( 'Used when no custom social image, eligible featured image or eligible native content image is available. Suggested dimensions: 1200 × 630 pixels.', 'uibms-seo' ); ?></p>
-                </td></tr></table>
-            </details>
-            <?php
-            seo02_settings_sections( $options );
-            seo03_settings_sections( $options );
-            submit_button();
-            ?>
-        </form>
-        <?php migration_section(); ?>
+        <div class="notice notice-warning inline uibms-seo-dirty-notice" data-uibms-dirty-notice hidden>
+            <p><?php esc_html_e( 'You have unsaved changes. Switching tabs keeps them until you click Save Changes.', 'uibms-seo' ); ?></p>
+        </div>
+        <div class="uibms-seo-shell">
+            <nav class="uibms-seo-tabs" role="tablist" aria-label="<?php esc_attr_e( 'SEO settings sections', 'uibms-seo' ); ?>">
+                <?php foreach ( $tabs as $tab_id => $tab_label ) : ?>
+                    <button
+                        type="button"
+                        role="tab"
+                        id="uibms-tab-<?php echo esc_attr( $tab_id ); ?>"
+                        class="uibms-seo-tab"
+                        data-uibms-tab="<?php echo esc_attr( $tab_id ); ?>"
+                        aria-controls="uibms-panel-<?php echo esc_attr( $tab_id ); ?>"
+                        aria-selected="<?php echo 'general' === $tab_id ? 'true' : 'false'; ?>"
+                        tabindex="<?php echo 'general' === $tab_id ? '0' : '-1'; ?>"
+                    ><?php echo esc_html( $tab_label ); ?></button>
+                <?php endforeach; ?>
+            </nav>
+            <div class="uibms-seo-panel">
+                <form action="options.php" method="post" data-uibms-settings-form>
+                    <?php settings_fields( 'uibms_seo' ); ?>
+                    <section class="uibms-seo-section" id="uibms-panel-general" role="tabpanel" aria-labelledby="uibms-tab-general" data-uibms-tab-panel="general">
+                        <div class="uibms-seo-section-head">
+                            <h2><?php esc_html_e( 'General', 'uibms-seo' ); ?></h2>
+                        </div>
+                        <table class="form-table" role="presentation"><tr>
+                            <th scope="row"><?php esc_html_e( 'Metadata output', 'uibms-seo' ); ?></th>
+                            <td>
+                                <input type="hidden" name="uibms_seo_settings[output_enabled]" value="0">
+                                <label><input type="checkbox" name="uibms_seo_settings[output_enabled]" value="1" <?php checked( $options['output_enabled'] ); ?> <?php disabled( (bool) conflicts() ); ?>>
+                                <?php esc_html_e( 'Enable UIBMS SEO metadata', 'uibms-seo' ); ?></label>
+                                <p class="description"><?php esc_html_e( 'Known competing SEO plugins pause output automatically. Enabling after a conflict requires a deliberate save.', 'uibms-seo' ); ?></p>
+                            </td>
+                        </tr></table>
+                    </section>
+                    <section class="uibms-seo-section" id="uibms-panel-metadata" role="tabpanel" aria-labelledby="uibms-tab-metadata" data-uibms-tab-panel="metadata">
+                        <div class="uibms-seo-section-head">
+                            <h2><?php esc_html_e( 'Metadata', 'uibms-seo' ); ?></h2>
+                        </div>
+                        <table class="form-table" role="presentation">
+                            <?php foreach ( array('title_template' => __( 'Title template', 'uibms-seo' ), 'description_template' => __( 'Description template', 'uibms-seo' )) as $key => $label ) : ?>
+                                <tr><th scope="row"><label for="<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th>
+                                <td><input class="regular-text" type="text" id="<?php echo esc_attr( $key ); ?>" name="uibms_seo_settings[<?php echo esc_attr( $key ); ?>]" value="<?php echo esc_attr( $options[$key] ); ?>" placeholder="<?php echo esc_attr( defaults()[$key] ); ?>"></td></tr>
+                            <?php endforeach; ?>
+                            <tr><th scope="row"><?php esc_html_e( 'Template variables', 'uibms-seo' ); ?></th>
+                            <td><code>{title}</code> <code>{site}</code> <code>{tagline}</code> <code>{excerpt}</code>
+                                <p class="description"><?php esc_html_e( 'Empty templates restore the defaults. Individual page overrides take precedence.', 'uibms-seo' ); ?></p></td></tr>
+                        </table>
+                    </section>
+                    <section class="uibms-seo-section" id="uibms-panel-social" role="tabpanel" aria-labelledby="uibms-tab-social" data-uibms-tab-panel="social">
+                        <div class="uibms-seo-section-head">
+                            <h2><?php esc_html_e( 'Social sharing', 'uibms-seo' ); ?></h2>
+                        </div>
+                        <table class="form-table" role="presentation"><tr><th scope="row"><?php esc_html_e( 'Global fallback image', 'uibms-seo' ); ?></th><td>
+                            <?php image_control( 'uibms_seo_settings[social_image]', (int) $options['social_image'] ); ?>
+                            <p class="description"><?php esc_html_e( 'Used when no custom social image, eligible featured image or eligible native content image is available. Suggested dimensions: 1200 × 630 pixels.', 'uibms-seo' ); ?></p>
+                        </td></tr></table>
+                    </section>
+                    <?php
+                    seo02_settings_sections( $options );
+                    seo03_settings_sections( $options );
+                    ?>
+                    <div class="uibms-seo-save-bar" data-uibms-save-bar>
+                        <?php submit_button( null, 'primary', 'submit', false ); ?>
+                        <span class="description"><?php esc_html_e( 'All settings tabs save together in one request.', 'uibms-seo' ); ?></span>
+                    </div>
+                </form>
+                <?php migration_section(); ?>
+            </div>
+        </div>
     </div>
     <?php
 }

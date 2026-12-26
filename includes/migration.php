@@ -420,8 +420,10 @@ function migration_ajax(): void {
  */
 function migration_section(): void {
     ?>
-    <details class="uibms-seo-section uibms-seo-migration" data-uibms-migration data-url="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'uibms_seo_migration' ) ); ?>">
-        <summary><strong><?php esc_html_e( 'Migration', 'uibms-seo' ); ?></strong></summary>
+    <section class="uibms-seo-section uibms-seo-migration" id="uibms-panel-migration" role="tabpanel" aria-labelledby="uibms-tab-migration" data-uibms-tab-panel="migration" data-uibms-migration data-url="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'uibms_seo_migration' ) ); ?>">
+        <div class="uibms-seo-section-head">
+            <h2><?php esc_html_e( 'Migration', 'uibms-seo' ); ?></h2>
+        </div>
         <p><?php esc_html_e( 'Rank Math — essential metadata only. Scan existing data without changing it. Import missing UIBMS values only; original source data is preserved.', 'uibms-seo' ); ?></p>
         <p class="description"><?php esc_html_e( 'Global templates, complex schema, redirects, separate platform overrides and unsupported robots directives are not fully transferable. Review the report and preserve existing SEO behavior before switching. The importer never deactivates another plugin or enables UIBMS output.', 'uibms-seo' ); ?></p>
         <p><button type="button" class="button" data-uibms-scan><?php esc_html_e( 'Scan Rank Math data', 'uibms-seo' ); ?></button></p>
@@ -431,7 +433,7 @@ function migration_section(): void {
             <p><label><input type="checkbox" data-uibms-confirm> <?php esc_html_e( 'I reviewed the report and understand unsupported settings and redirects must be verified separately.', 'uibms-seo' ); ?></label></p>
             <p><button type="button" class="button" data-uibms-import disabled><?php esc_html_e( 'Import missing metadata', 'uibms-seo' ); ?></button></p>
         </div>
-    </details>
+    </section>
     <?php
 }
 

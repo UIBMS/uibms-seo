@@ -117,8 +117,10 @@ function schema_options( string $selected, string $automatic ): void {
  */
 function seo02_settings_sections( array $options ): void {
     ?>
-    <details class="uibms-seo-section uibms-seo-structured-data">
-        <summary><strong><?php esc_html_e( 'Structured data', 'uibms-seo' ); ?></strong></summary>
+    <section class="uibms-seo-section uibms-seo-structured-data" id="uibms-panel-structured" role="tabpanel" aria-labelledby="uibms-tab-structured" data-uibms-tab-panel="structured">
+        <div class="uibms-seo-section-head">
+            <h2><?php esc_html_e( 'Structured data', 'uibms-seo' ); ?></h2>
+        </div>
         <table class="form-table" role="presentation">
             <tr><th scope="row"><?php esc_html_e( 'Schema output', 'uibms-seo' ); ?></th><td>
                 <?php setting_checkbox( 'schema_enabled', !empty( $options['schema_enabled'] ), __( 'Enable automatic structured data', 'uibms-seo' ) ); ?>
@@ -157,14 +159,16 @@ function seo02_settings_sections( array $options ): void {
                     </select></td></tr>
             <?php endforeach; ?>
         </table>
-    </details>
-    <details class="uibms-seo-section">
-        <summary><strong><?php esc_html_e( 'Sitemaps', 'uibms-seo' ); ?></strong></summary>
+    </section>
+    <section class="uibms-seo-section" id="uibms-panel-sitemaps" role="tabpanel" aria-labelledby="uibms-tab-sitemaps" data-uibms-tab-panel="sitemaps">
+        <div class="uibms-seo-section-head">
+            <h2><?php esc_html_e( 'Sitemaps', 'uibms-seo' ); ?></h2>
+            <a class="button" href="<?php echo esc_url( wp_sitemaps_get_server()->index->get_index_url() ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'View XML sitemap', 'uibms-seo' ); ?></a>
+        </div>
         <table class="form-table" role="presentation">
             <tr><th scope="row"><?php esc_html_e( 'XML sitemap', 'uibms-seo' ); ?></th><td>
                 <?php setting_checkbox( 'sitemap_enabled', !empty( $options['sitemap_enabled'] ), __( 'Enable native WordPress XML sitemaps', 'uibms-seo' ) ); ?>
                 <p class="description"><?php esc_html_e( 'Existing WordPress privacy and third-party restrictions are preserved.', 'uibms-seo' ); ?></p>
-                <p><a href="<?php echo esc_url( wp_sitemaps_get_server()->index->get_index_url() ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'View XML sitemap', 'uibms-seo' ); ?></a></p>
             </td></tr>
             <tr><th scope="row"><?php esc_html_e( 'Exclude content types', 'uibms-seo' ); ?></th><td>
                 <input type="hidden" name="uibms_seo_settings[sitemap_excluded_types][]" value="">
@@ -191,9 +195,11 @@ function seo02_settings_sections( array $options ): void {
                 <p class="description"><?php esc_html_e( 'Image discovery is bounded and does not render dynamic blocks, contact other websites or index attachment pages.', 'uibms-seo' ); ?></p>
             </td></tr>
         </table>
-    </details>
-    <details class="uibms-seo-section">
-        <summary><strong><?php esc_html_e( 'Verification', 'uibms-seo' ); ?></strong></summary>
+    </section>
+    <section class="uibms-seo-section" id="uibms-panel-verification" role="tabpanel" aria-labelledby="uibms-tab-verification" data-uibms-tab-panel="verification">
+        <div class="uibms-seo-section-head">
+            <h2><?php esc_html_e( 'Verification', 'uibms-seo' ); ?></h2>
+        </div>
         <table class="form-table" role="presentation">
             <?php foreach ( array('google' => 'Google Search Console', 'bing' => 'Bing Webmaster Tools', 'yandex' => 'Yandex Webmaster', 'baidu' => 'Baidu Search Resource Platform') as $key => $label ) : ?>
                 <tr><th scope="row"><label for="uibms_verify_<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th>
@@ -202,7 +208,7 @@ function seo02_settings_sections( array $options ): void {
                     </td></tr>
             <?php endforeach; ?>
         </table>
-    </details>
+    </section>
     <?php
 }
 
