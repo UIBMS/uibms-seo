@@ -49,8 +49,8 @@ function discovery_request_matches( string $filename ): bool {
     $method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] )
         ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) )
         : '';
-    // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public read-only discovery endpoint check; verifies no query args are present.
     if ( !in_array( $method, ['GET', 'HEAD'], true ) || !is_404()
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public read-only discovery endpoint check; verifies no query args are present.
         || !empty( $_SERVER['QUERY_STRING'] ) || !empty( $_GET ) ) {
         return false;
     }

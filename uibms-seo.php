@@ -2,7 +2,7 @@
 /**
  * Plugin Name: UIBMS SEO
  * Description: Lightweight, standards-first search engine optimization.
- * Version: 0.1.0-rc.9
+ * Version: 0.1.0-rc.10
  * Requires at least: 6.4
  * Requires PHP: 8.1
  * Author: UIBMS
@@ -17,7 +17,7 @@ namespace UIBMS\SEO;
 
 defined( 'ABSPATH' ) || exit;
 
-const VERSION = '0.1.0-rc.9';
+const VERSION = '0.1.0-rc.10';
 const FILE = __FILE__;
 const INDEXNOW_HOOK = 'uibms_seo_indexnow_dispatch';
 const INDEXNOW_STATE = 'uibms_seo_indexnow_state';
@@ -56,8 +56,8 @@ function maybe_discovery_endpoint(): void {
     $method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] )
         ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) )
         : '';
-    // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public read-only discovery endpoint check; verifies no query args are present.
     if ( !is_404() || !in_array( $method, ['GET', 'HEAD'], true )
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public read-only discovery endpoint check; verifies no query args are present.
         || !empty( $_SERVER['QUERY_STRING'] ) || !empty( $_GET ) ) {
         return;
     }

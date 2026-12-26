@@ -1,14 +1,15 @@
-## Plugin Check remediation (v0.1.0-rc.9)
+## Plugin Check remediation (v0.1.0-rc.9 / v0.1.0-rc.10)
+
+### v0.1.0-rc.10
+- Resolved the final 2 errors and 2 warnings reported by WordPress Plugin Check on `btcy.eu`:
+  - `readme.txt`: updated `Tested up to: 7.1` → `7.2` (`outdated_tested_upto_header`).
+  - `includes/admin.php`: moved `/* translators: ... */` comment onto the exact line above `esc_html( sprintf( __( ... ) ) )`.
+  - `includes/discovery.php` & `uibms-seo.php`: moved `// phpcs:ignore WordPress.Security.NonceVerification.Recommended` onto the exact line above `$_GET`.
+- Package: `uibms-seo-v0.1.0-rc.10.zip` (77,813 bytes, 22 files).
+- SHA-256: `169910d06fe97181eab24acb8659f3d0319d5daee4bfe562509305e2c91f4edc`.
+
+### v0.1.0-rc.9
 - Base: local `uibms-seo-v0.1.0-rc.8-local.zip` (WPCS-formatted `0.1.0-rc.8`).
-- Resolved all 19 WordPress Plugin Check errors and 20 warnings:
-  - Added `License: GPLv2 or later` and `License URI: https://www.gnu.org/licenses/gpl-2.0.html` to `uibms-seo.php` header.
-  - Added WordPress.org `readme.txt` (`Tested up to: 7.1`, `Stable tag: 0.1.0-rc.9`, `License: GPLv2 or later`, short description ≤ 150 chars) while preserving GitHub `README.md`.
-  - Added required `/* translators: ... */` comments in `includes/admin.php`, `includes/settings-seo02.php`, `includes/settings-seo03.php`, and `includes/migration.php`.
-  - Ordered placeholders in `includes/settings-seo03.php` (`%1$d queued, %2$d discarded`).
-  - Wrapped crawler registry descriptions with `__( '...', 'uibms-seo' )` in `includes/crawlers.php` and switched `includes/settings-seo03.php` to `esc_html( $entry[1] )`.
-  - Replaced low-level `translate( $day )` calls in `includes/settings-seo08.php` with a static translated weekday map using text domain `'uibms-seo'`.
-  - Sanitized `$_SERVER['REQUEST_METHOD']` (`uibms-seo.php`, `includes/discovery.php`) and `$_SERVER['DOCUMENT_ROOT']` (`includes/crawlers.php`) with `sanitize_text_field( wp_unslash( ... ) )`.
-  - Documented justified `phpcs:ignore` annotations for safe JSON-LD output (`includes/schema.php`), plain-text discovery output (`includes/discovery.php`), public read-only 404 endpoint `$_GET` checks (`uibms-seo.php`, `includes/discovery.php`), nonce-verified per-field sanitized form arrays (`includes/admin.php`, `includes/archives.php`), core `robots_txt` filter calls (`includes/crawlers.php`), live migration queries (`includes/migration.php`), MySQL advisory locks (`includes/indexnow.php`), and the `suppress_filters` fallback `meta_query` (`includes/sitemaps.php`).
+- Resolved 17 of 19 errors and 18 of 20 warnings from the initial Plugin Check report (license header, `readme.txt`, i18n translator comments, ordered placeholders, static translatable strings, input sanitization and documented PHPCS ignores).
 - Package: `uibms-seo-v0.1.0-rc.9.zip` (77,742 bytes, 22 files).
 - SHA-256: `557b106db3e73539f585ccf70d253418177c0099b878d82e6fa65e53325b0313`.
-- Note: PHP CLI is not installed in the local authoring environment; run `php -l` / CI and re-run WordPress Plugin Check on the packaged ZIP before merging or promoting to stable.

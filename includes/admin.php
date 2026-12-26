@@ -206,9 +206,13 @@ function classic_count( string $field, string $value ): void {
         $color = '#006b36';
         $message = __( 'Suggested length', 'uibms-seo' );
     }
-    /* translators: 1: current character count, 2: suggested maximum character count, 3: advisory length status message. */
-    printf( '<p data-uibms-count="%s" aria-live="polite" style="color:%s">%s</p>', esc_attr( $field ), esc_attr( $color ),
-        esc_html( sprintf( __( '%1$d / %2$d suggested — %3$s', 'uibms-seo' ), $count, $max, $message ) ) );
+    printf(
+        '<p data-uibms-count="%s" aria-live="polite" style="color:%s">%s</p>',
+        esc_attr( $field ),
+        esc_attr( $color ),
+        /* translators: 1: current character count, 2: suggested maximum character count, 3: advisory length status message. */
+        esc_html( sprintf( __( '%1$d / %2$d suggested — %3$s', 'uibms-seo' ), $count, $max, $message ) )
+    );
 }
 
 function classic_text( array $meta, string $key, string $label, string $placeholder, bool $textarea = false ): void {

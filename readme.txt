@@ -2,9 +2,9 @@
 Contributors: uibms
 Tags: seo, sitemap, schema, metadata, robots
 Requires at least: 6.4
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 0.1.0-rc.9
+Stable tag: 0.1.0-rc.10
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -45,6 +45,9 @@ No, unless you explicitly opt in to IndexNow notifications. Frontend rendering n
 UIBMS SEO detects known competing SEO plugins and pauses its output to avoid conflicting metadata.
 
 == Changelog ==
+
+= 0.1.0-rc.10 =
+* Moved translators comment and phpcs:ignore annotations onto the exact lines inspected by WordPress Plugin Check and updated Tested up to header to 7.2.
 
 = 0.1.0-rc.9 =
 * Resolved WordPress Plugin Check errors and warnings (license headers, readme.txt, i18n translator comments, ordered placeholders, static translatable strings, input sanitization and documented PHPCS ignores).
