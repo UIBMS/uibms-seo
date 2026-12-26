@@ -175,25 +175,29 @@ function register_metadata(): void {
         $revisions = post_type_supports( $type, 'revisions' );
         foreach ( $map as $key => $kind ) {
             $is_image = 'image' === $kind;
-            register_post_meta( $type, $key, array(
-                'type' => $is_image ? 'integer' : 'string',
-                'single' => true,
-                'default' => $is_image ? 0 : '',
-                'show_in_rest' => $rest ? array(
-                    'schema' => array(
-                        'type' => $is_image ? 'integer' : 'string',
-                        'context' => array('edit'),
-                    ),
-                ) : false,
-                'sanitize_callback' => static function ( $value ) use ( $kind ) {
-                    return sanitize_value( $kind, $value );
-                },
-                'auth_callback' => static function ( $allowed, $key, $id, $user_id ) {
-                    $post = get_post( (int) $id );
-                    return $post && eligible_type( $post->post_type ) && user_can( $user_id, 'edit_post', $id );
-                },
-                'revisions_enabled' => $revisions,
-            ) );
+            register_post_meta(
+                $type,
+                $key,
+                array(
+                    'type' => $is_image ? 'integer' : 'string',
+                    'single' => true,
+                    'default' => $is_image ? 0 : '',
+                    'show_in_rest' => $rest ? array(
+                        'schema' => array(
+                            'type' => $is_image ? 'integer' : 'string',
+                            'context' => array('edit'),
+                        ),
+                    ) : false,
+                    'sanitize_callback' => static function ( $value ) use ( $kind ) {
+                        return sanitize_value( $kind, $value );
+                    },
+                    'auth_callback' => static function ( $allowed, $key, $id, $user_id ) {
+                        $post = get_post( (int) $id );
+                        return $post && eligible_type( $post->post_type ) && user_can( $user_id, 'edit_post', $id );
+                    },
+                    'revisions_enabled' => $revisions,
+                )
+            );
         }
     }
 }
@@ -372,7 +376,7 @@ function metadata_for_post( \WP_Post $post, ?array $meta = null, ?array $draft =
     }
     $tokens = array('{title}' => $title, '{site}' => $site, '{tagline}' => $tagline, '{excerpt}' => $excerpt);
     $automatic_title = template( (string) $options['title_template'], $tokens );
-    if ( $options['title_template'] === defaults()['title_template'] ) {
+    if ( defaults()['title_template'] === $options['title_template'] ) {
         $automatic_title = '' === $title ? $site : ( ( '' === $site || $title === $site ) ? $title : $title . ' – ' . $site );
     }
     if ( '' === $automatic_title ) {
@@ -394,14 +398,16 @@ function metadata_for_post( \WP_Post $post, ?array $meta = null, ?array $draft =
             $image = $article_image ? $article_image : public_image( (int) $options['social_image'] );
         }
     }
+    $social_title = plain( $meta['_uibms_seo_social_title'] ?? '' );
+    $social_description = plain( $meta['_uibms_seo_social_description'] ?? '' );
     return array(
         'title' => $resolved_title,
         'description' => $resolved_description,
         'automatic_title' => $automatic_title,
         'automatic_description' => $automatic_description,
         'canonical' => absolute_url( $meta['_uibms_seo_canonical'] ?? '' ),
-        'social_title' => plain( $meta['_uibms_seo_social_title'] ?? '' ) ?: $resolved_title,
-        'social_description' => plain( $meta['_uibms_seo_social_description'] ?? '' ) ?: $resolved_description,
+        'social_title' => '' !== $social_title ? $social_title : $resolved_title,
+        'social_description' => '' !== $social_description ? $social_description : $resolved_description,
         'image' => $image,
         'article_image' => $article_image,
         'article_image_resolved' => $article_image_resolved,
@@ -525,7 +531,7 @@ function native_image_matches_src( int $id, string $url, $src ): bool {
         return false;
     }
     $name = basename( $visible['path'] );
-    if ( $name === basename( $full['path'] ) ) {
+    if ( basename( $full['path'] ) === $name ) {
         return true;
     }
     $meta = wp_get_attachment_metadata( $id );
@@ -573,9 +579,14 @@ function public_image( int $id ): ?array {
     if ( !$src || !absolute_url( $src[0] ) ) {
         return null;
     }
-    return array('id' => $id, 'url' => $src[0], 'width' => (int) $src[1], 'height' => (int) $src[2],
+    return array(
+        'id' => $id,
+        'url' => $src[0],
+        'width' => (int) $src[1],
+        'height' => (int) $src[2],
         'alt' => plain( get_post_meta( $id, '_wp_attachment_image_alt', true ) ),
-        'mime' => preg_match( '~^image/[a-z0-9.+-]+$~iD', $attachment->post_mime_type ) ? $attachment->post_mime_type : '');
+        'mime' => preg_match( '~^image/[a-z0-9.+-]+$~iD', $attachment->post_mime_type ) ? $attachment->post_mime_type : '',
+    );
 }
 
 /**
@@ -896,9 +907,13 @@ function render_head(): void {
         if ( !$data && is_front_page() ) {
             $description = plain( get_bloginfo( 'description', 'raw' ) );
             $title = plain( wp_get_document_title() );
-            $data = array('title' => $title, 'description' => $description,
-                'social_title' => $title, 'social_description' => $description,
-                'image' => public_image( (int) settings()['social_image'] ));
+            $data = array(
+                'title' => $title,
+                'description' => $description,
+                'social_title' => $title,
+                'social_description' => $description,
+                'image' => public_image( (int) settings()['social_image'] ),
+            );
         }
     } elseif ( is_archive() && $data ) {
         $url = archive_url();
@@ -950,15 +965,19 @@ function render_head(): void {
  * Register preview route.
  */
 function register_preview_route(): void {
-    register_rest_route( 'uibms-seo/v1', '/preview/(?P<id>\d+)', array(
-        'methods' => 'POST',
-        'permission_callback' => static function ( \WP_REST_Request $request ) {
-            $id = (int) $request['id'];
-            $post = get_post( $id );
-            return $post && eligible_type( $post->post_type ) && current_user_can( 'edit_post', $id );
-        },
-        'callback' => __NAMESPACE__ . '\preview',
-    ) );
+    register_rest_route(
+        'uibms-seo/v1',
+        '/preview/(?P<id>\d+)',
+        array(
+            'methods' => 'POST',
+            'permission_callback' => static function ( \WP_REST_Request $request ) {
+                $id = (int) $request['id'];
+                $post = get_post( $id );
+                return $post && eligible_type( $post->post_type ) && current_user_can( 'edit_post', $id );
+            },
+            'callback' => __NAMESPACE__ . '\preview',
+        )
+    );
 }
 
 /**
@@ -989,8 +1008,9 @@ function preview( \WP_REST_Request $request ) {
             $meta[$key] = sanitize_value( $kind, $incoming[$key] );
         }
     }
-    $result = metadata_for_post( $post, $meta, $draft, true, true !== ( $body['text_only'] ?? false ) );
-    $result['url'] = $result['canonical'] ?: (string) get_permalink( $post );
+    $text_only = isset( $body['text_only'] ) && true === $body['text_only'];
+    $result = metadata_for_post( $post, $meta, $draft, true, !$text_only );
+    $result['url'] = '' !== $result['canonical'] ? $result['canonical'] : (string) get_permalink( $post );
     $result['protected'] = '' !== $post->post_password || 'private' === $post->post_status || !get_option( 'blog_public' );
     $response = rest_ensure_response( $result );
     $response->header( 'Cache-Control', 'private, no-store' );
