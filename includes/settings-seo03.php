@@ -1,8 +1,21 @@
 <?php
+/**
+ * Settings-seo03 module for UIBMS SEO.
+ *
+ * @package UIBMS_SEO
+ */
+
 namespace UIBMS\SEO;
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Sanitize seo03 settings.
+ *
+ * @param array $input  Input.
+ * @param array $result Result.
+ * @return array
+ */
 function sanitize_seo03_settings( array $input, array $result ): array {
     if ( array_key_exists( 'crawler_categories', $input ) ) {
         $result['crawler_categories'] = crawler_category_defaults();
@@ -13,33 +26,41 @@ function sanitize_seo03_settings( array $input, array $result ): array {
         }
     }
     if ( array_key_exists( 'crawler_overrides', $input ) ) {
-        $result['crawler_overrides'] = [];
+        $result['crawler_overrides'] = array();
         foreach ( crawler_registry() as $agent => $entry ) {
             $policy = crawler_policy( $input['crawler_overrides'][$agent] ?? 'inherit' );
-            if ( $policy !== 'inherit' ) {
+            if ( 'inherit' !== $policy ) {
                 $result['crawler_overrides'][$agent] = $policy;
             }
         }
     }
-    foreach ( ['indexnow_enabled', 'llms_enabled'] as $key ) {
+    foreach ( array('indexnow_enabled', 'llms_enabled') as $key ) {
         if ( array_key_exists( $key, $input ) ) {
             $result[$key] = !empty( $input[$key] );
         }
     }
     // Never accept a key from the settings form; retain the site's own key.
     // Generate only after an administrator chooses the optional feature.
-    if ( !empty( $result['indexnow_enabled'] ) && indexnow_key_value( $result['indexnow_key'] ?? '' ) === '' ) {
+    if ( !empty( $result['indexnow_enabled'] ) && '' === indexnow_key_value( $result['indexnow_key'] ?? '' ) ) {
         $result['indexnow_key'] = wp_generate_password( 32, false, false );
     }
     return $result;
 }
 
+/**
+ * Crawler policy select.
+ *
+ * @param string $id         Id.
+ * @param string $name       Name.
+ * @param string $value      Value.
+ * @param bool   $individual Individual.
+ */
 function crawler_policy_select( string $id, string $name, string $value, bool $individual = false ): void {
-    $labels = [
+    $labels = array(
         'allow' => __( 'Allow — respect existing restrictions', 'uibms-seo' ),
         'inherit' => $individual ? __( 'Inherit category preference', 'uibms-seo' ) : __( 'Inherit existing policy', 'uibms-seo' ),
         'block' => __( 'Disallow supported crawler', 'uibms-seo' ),
-    ];
+    );
     ?>
     <select id="<?php echo esc_attr( $id ); ?>" name="<?php echo esc_attr( $name ); ?>">
         <?php foreach ( $labels as $key => $label ) : ?>
@@ -49,6 +70,12 @@ function crawler_policy_select( string $id, string $name, string $value, bool $i
     <?php
 }
 
+/**
+ * Indexnow status label.
+ *
+ * @param string $status Status.
+ * @return string
+ */
 function indexnow_status_label( string $status ): string {
     return match ( $status ) {
         '200' => __( 'Received by IndexNow (not an indexing guarantee)', 'uibms-seo' ),
@@ -64,10 +91,15 @@ function indexnow_status_label( string $status ): string {
         'network_error' => __( 'Network error — bounded retry', 'uibms-seo' ),
         'invalid_payload' => __( 'Invalid request payload', 'uibms-seo' ),
         /* translators: %s: HTTP status code or error status identifier. */
-        default => $status !== '' ? sprintf( __( 'Response: %s', 'uibms-seo' ), $status ) : __( 'No submission attempted', 'uibms-seo' ),
+        default => '' !== $status ? sprintf( __( 'Response: %s', 'uibms-seo' ), $status ) : __( 'No submission attempted', 'uibms-seo' ),
     };
 }
 
+/**
+ * Seo03 settings sections.
+ *
+ * @param array $options Options.
+ */
 function seo03_settings_sections( array $options ): void {
     $categories = array_replace( crawler_category_defaults(), (array) $options['crawler_categories'] );
     $overrides = (array) $options['crawler_overrides'];
@@ -76,7 +108,7 @@ function seo03_settings_sections( array $options ): void {
     $plan = is_string( $robots ) ? robots_plan( $robots, crawler_effective_policies( $options ) ) : null;
     $registry = crawler_registry();
     $state = indexnow_state();
-    $last = is_array( $state['last'] ) ? $state['last'] : [];
+    $last = is_array( $state['last'] ) ? $state['last'] : array();
     ?>
     <details class="uibms-seo-section">
         <summary><strong><?php esc_html_e( 'Search & AI visibility', 'uibms-seo' ); ?></strong></summary>
@@ -86,20 +118,20 @@ function seo03_settings_sections( array $options ): void {
             <p class="notice notice-warning inline"><?php esc_html_e( 'WordPress search visibility is disabled. UIBMS SEO will not modify crawler policy or publish discovery files.', 'uibms-seo' ); ?></p>
         <?php elseif ( !output_enabled() ) : ?>
             <p class="notice notice-warning inline"><?php esc_html_e( 'UIBMS SEO output is paused. These preferences are saved but will not modify crawler output.', 'uibms-seo' ); ?></p>
-        <?php elseif ( $physical !== '' ) : ?>
+        <?php elseif ( '' !== $physical ) : ?>
             <p class="notice notice-warning inline"><?php esc_html_e( 'A physical robots.txt file was detected. UIBMS SEO will not overwrite it. Manage that file or its external provider separately.', 'uibms-seo' ); ?></p>
-        <?php elseif ( $robots === null ) : ?>
+        <?php elseif ( null === $robots ) : ?>
             <p class="notice notice-warning inline"><?php esc_html_e( 'The local robots.txt source could not be established. Check server, CDN or other plugin ownership; the plugin cannot guarantee that its virtual policy is served.', 'uibms-seo' ); ?></p>
         <?php elseif ( !empty( $plan['skipped'] ) ) : ?>
             <?php /* translators: %s: comma-separated list of crawler user-agent tokens. */ ?>
             <p class="notice notice-warning inline"><?php echo esc_html( sprintf( __( 'Existing or ambiguous rules retained for: %s. Review the live robots.txt file before relying on these preferences.', 'uibms-seo' ), implode( ', ', $plan['skipped'] ) ) ); ?></p>
         <?php endif; ?>
         <table class="form-table" role="presentation">
-            <?php foreach ( [
-                'traditional' => [__( 'Traditional and shared search crawlers', 'uibms-seo' ), __( 'Googlebot and Bingbot also support AI search features. Brave follows Googlebot restrictions; not every engine has a separate crawler control.', 'uibms-seo' )],
-                'ai_search' => [__( 'Dedicated AI search crawlers', 'uibms-seo' ), __( 'ChatGPT Search, Perplexity and Claude Search have documented search crawler tokens.', 'uibms-seo' )],
-                'training' => [__( 'AI model training and related usage', 'uibms-seo' ), __( 'Google-Extended also controls certain non-Search grounding uses. User-initiated fetchers and other providers may use different rules.', 'uibms-seo' )],
-            ] as $key => [$label, $help] ) : ?>
+            <?php foreach ( array(
+                'traditional' => array(__( 'Traditional and shared search crawlers', 'uibms-seo' ), __( 'Googlebot and Bingbot also support AI search features. Brave follows Googlebot restrictions; not every engine has a separate crawler control.', 'uibms-seo' )),
+                'ai_search' => array(__( 'Dedicated AI search crawlers', 'uibms-seo' ), __( 'ChatGPT Search, Perplexity and Claude Search have documented search crawler tokens.', 'uibms-seo' )),
+                'training' => array(__( 'AI model training and related usage', 'uibms-seo' ), __( 'Google-Extended also controls certain non-Search grounding uses. User-initiated fetchers and other providers may use different rules.', 'uibms-seo' )),
+            ) as $key => list($label, $help) ) : ?>
                 <tr><th scope="row"><label for="uibms_crawler_<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th>
                     <td><?php crawler_policy_select( 'uibms_crawler_' . $key, 'uibms_seo_settings[crawler_categories][' . $key . ']', $categories[$key] ); ?>
                         <p class="description"><?php echo esc_html( $help ); ?></p></td></tr>

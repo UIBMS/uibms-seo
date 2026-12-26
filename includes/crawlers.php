@@ -1,39 +1,67 @@
 <?php
+/**
+ * Crawlers module for UIBMS SEO.
+ *
+ * @package UIBMS_SEO
+ */
+
 namespace UIBMS\SEO;
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Crawler registry.
+ *
+ * @return array
+ */
 function crawler_registry(): array {
     // Documented product tokens, not arbitrary HTTP user-agent strings.
-    return [
-        'Googlebot' => ['traditional', __( 'Google Search, including its AI search features; Brave respects Googlebot restrictions.', 'uibms-seo' ), 'https://developers.google.com/search/docs/crawling-indexing/googlebot'],
-        'bingbot' => ['traditional', __( 'Bing Search and shared Copilot search infrastructure.', 'uibms-seo' ), 'https://www.bing.com/webmasters/help/bing-webmaster-guidelines-30fba23a'],
-        'DuckDuckBot' => ['traditional', __( 'DuckDuckGo search crawler.', 'uibms-seo' ), 'https://duckduckgo.com/duckduckgo-help-pages/results/duckduckbot'],
-        'YandexBot' => ['traditional', __( 'Yandex main indexing crawler.', 'uibms-seo' ), 'https://www.yandex.com/support/webmaster/en/robot-workings/user-agent'],
-        'OAI-SearchBot' => ['ai_search', __( 'ChatGPT Search, independent of GPTBot.', 'uibms-seo' ), 'https://developers.openai.com/api/docs/bots'],
-        'PerplexityBot' => ['ai_search', __( 'Perplexity search; not foundation-model training.', 'uibms-seo' ), 'https://docs.perplexity.ai/docs/resources/perplexity-crawlers'],
-        'Claude-SearchBot' => ['ai_search', __( 'Claude search indexing.', 'uibms-seo' ), 'https://privacy.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler'],
-        'GPTBot' => ['training', __( 'OpenAI model training.', 'uibms-seo' ), 'https://developers.openai.com/api/docs/bots'],
-        'ClaudeBot' => ['training', __( 'Anthropic model training.', 'uibms-seo' ), 'https://privacy.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler'],
-        'Google-Extended' => ['training', __( 'Google AI training and non-Search grounding usage token; not a separate crawler and does not control Google Search AI features.', 'uibms-seo' ), 'https://developers.google.com/crawling/docs/google-extended'],
-    ];
+    return array(
+        'Googlebot' => array('traditional', __( 'Google Search, including its AI search features; Brave respects Googlebot restrictions.', 'uibms-seo' ), 'https://developers.google.com/search/docs/crawling-indexing/googlebot'),
+        'bingbot' => array('traditional', __( 'Bing Search and shared Copilot search infrastructure.', 'uibms-seo' ), 'https://www.bing.com/webmasters/help/bing-webmaster-guidelines-30fba23a'),
+        'DuckDuckBot' => array('traditional', __( 'DuckDuckGo search crawler.', 'uibms-seo' ), 'https://duckduckgo.com/duckduckgo-help-pages/results/duckduckbot'),
+        'YandexBot' => array('traditional', __( 'Yandex main indexing crawler.', 'uibms-seo' ), 'https://www.yandex.com/support/webmaster/en/robot-workings/user-agent'),
+        'OAI-SearchBot' => array('ai_search', __( 'ChatGPT Search, independent of GPTBot.', 'uibms-seo' ), 'https://developers.openai.com/api/docs/bots'),
+        'PerplexityBot' => array('ai_search', __( 'Perplexity search; not foundation-model training.', 'uibms-seo' ), 'https://docs.perplexity.ai/docs/resources/perplexity-crawlers'),
+        'Claude-SearchBot' => array('ai_search', __( 'Claude search indexing.', 'uibms-seo' ), 'https://privacy.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler'),
+        'GPTBot' => array('training', __( 'OpenAI model training.', 'uibms-seo' ), 'https://developers.openai.com/api/docs/bots'),
+        'ClaudeBot' => array('training', __( 'Anthropic model training.', 'uibms-seo' ), 'https://privacy.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler'),
+        'Google-Extended' => array('training', __( 'Google AI training and non-Search grounding usage token; not a separate crawler and does not control Google Search AI features.', 'uibms-seo' ), 'https://developers.google.com/crawling/docs/google-extended'),
+    );
 }
 
+/**
+ * Crawler policy.
+ *
+ * @param mixed $value Value.
+ * @return string
+ */
 function crawler_policy( $value ): string {
-    return is_string( $value ) && in_array( $value, ['allow', 'block', 'inherit'], true ) ? $value : 'inherit';
+    return is_string( $value ) && in_array( $value, array('allow', 'block', 'inherit'), true ) ? $value : 'inherit';
 }
 
+/**
+ * Crawler category defaults.
+ *
+ * @return array
+ */
 function crawler_category_defaults(): array {
-    return ['traditional' => 'allow', 'ai_search' => 'allow', 'training' => 'inherit'];
+    return array('traditional' => 'allow', 'ai_search' => 'allow', 'training' => 'inherit');
 }
 
+/**
+ * Crawler effective policies.
+ *
+ * @param array $options Options.
+ * @return array
+ */
 function crawler_effective_policies( array $options ): array {
-    $categories = array_replace( crawler_category_defaults(), (array) ( $options['crawler_categories'] ?? [] ) );
-    $overrides = (array) ( $options['crawler_overrides'] ?? [] );
-    $result = [];
+    $categories = array_replace( crawler_category_defaults(), (array) ( $options['crawler_categories'] ?? array() ) );
+    $overrides = (array) ( $options['crawler_overrides'] ?? array() );
+    $result = array();
     foreach ( crawler_registry() as $agent => $entry ) {
         $override = crawler_policy( $overrides[$agent] ?? 'inherit' );
-        $result[$agent] = $override === 'inherit' ? crawler_policy( $categories[$entry[0]] ) : $override;
+        $result[$agent] = 'inherit' === $override ? crawler_policy( $categories[$entry[0]] ) : $override;
     }
     return $result;
 }
@@ -52,11 +80,11 @@ function robots_groups( string $text ): ?array {
     }
     $original = $text;
     $text = preg_replace( '/^\xEF\xBB\xBF/', '', $text ) ?? $text;
-    $groups = [];
+    $groups = array();
     $current = null;
     foreach ( preg_split( '/\r\n|\r|\n/', $text ) as $raw ) {
         $line = trim( explode( '#', $raw, 2 )[0] );
-        if ( $line === '' ) {
+        if ( '' === $line ) {
             continue;
         }
         if ( !preg_match( '/^([a-zA-Z][a-zA-Z0-9_-]*)\s*:\s*(.*)$/D', $line, $parts ) ) {
@@ -64,21 +92,21 @@ function robots_groups( string $text ): ?array {
         }
         $field = strtolower( $parts[1] );
         $value = trim( $parts[2] );
-        if ( $field === 'user-agent' ) {
-            if ( $value !== '*' && !preg_match( '~^[A-Za-z0-9_-]+(?:\*|/[A-Za-z0-9._-]+)?$~D', $value ) ) {
+        if ( 'user-agent' === $field ) {
+            if ( '*' !== $value && !preg_match( '~^[A-Za-z0-9_-]+(?:\*|/[A-Za-z0-9._-]+)?$~D', $value ) ) {
                 return null;
             }
-            if ( $current === null || $groups[$current]['has_rules'] ) {
-                $groups[] = ['agents' => [], 'disallow' => [], 'has_rules' => false];
+            if ( null === $current || $groups[$current]['has_rules'] ) {
+                $groups[] = array('agents' => array(), 'disallow' => array(), 'has_rules' => false);
                 $current = count( $groups ) - 1;
             }
-            $groups[$current]['agents'][] = $value === '*' ? '*' : strtolower( preg_replace( '~[/*].*$~', '', $value ) );
-        } elseif ( $field === 'allow' || $field === 'disallow' ) {
-            if ( $current === null || ( $value !== '' && !str_starts_with( $value, '/' ) ) ) {
+            $groups[$current]['agents'][] = '*' === $value ? '*' : strtolower( preg_replace( '~[/*].*$~', '', $value ) );
+        } elseif ( 'allow' === $field || 'disallow' === $field ) {
+            if ( null === $current || ( '' !== $value && !str_starts_with( $value, '/' ) ) ) {
                 return null;
             }
             $groups[$current]['has_rules'] = true;
-            if ( $field === 'disallow' && $value !== '' ) {
+            if ( 'disallow' === $field && '' !== $value ) {
                 $groups[$current]['disallow'][] = $value;
             }
         }
@@ -88,8 +116,15 @@ function robots_groups( string $text ): ?array {
     return $groups;
 }
 
+/**
+ * Agents overlap.
+ *
+ * @param string $existing  Existing.
+ * @param string $requested Requested.
+ * @return bool
+ */
 function agents_overlap( string $existing, string $requested ): bool {
-    if ( $existing === '*' ) {
+    if ( '*' === $existing ) {
         return false;
     }
     $existing = strtolower( $existing );
@@ -97,19 +132,26 @@ function agents_overlap( string $existing, string $requested ): bool {
     return str_contains( $requested, $existing ) || str_contains( $existing, $requested );
 }
 
+/**
+ * Robots plan.
+ *
+ * @param string $text     Text.
+ * @param array  $policies Policies.
+ * @return array
+ */
 function robots_plan( string $text, array $policies ): array {
-    $blocked = [];
+    $blocked = array();
     foreach ( crawler_registry() as $agent => $entry ) {
-        if ( ( $policies[$agent] ?? '' ) === 'block' ) {
+        if ( 'block' === ( $policies[$agent] ?? '' ) ) {
             $blocked[] = $agent;
         }
     }
-    $plan = ['append' => [], 'skipped' => [], 'reason' => ''];
+    $plan = array('append' => array(), 'skipped' => array(), 'reason' => '');
     if ( !$blocked ) {
         return $plan;
     }
     $groups = robots_groups( $text );
-    if ( $groups === null || ( $groups && !end( $groups )['has_rules'] ) ) {
+    if ( null === $groups || ( $groups && !end( $groups )['has_rules'] ) ) {
         $plan['reason'] = 'ambiguous';
         $plan['skipped'] = $blocked;
         return $plan;
@@ -133,12 +175,19 @@ function robots_plan( string $text, array $policies ): array {
     }
     if ( $size > 500 * 1024 ) {
         $plan['skipped'] = $blocked;
-        $plan['append'] = [];
+        $plan['append'] = array();
         $plan['reason'] = 'size_limit';
     }
     return $plan;
 }
 
+/**
+ * Robots append blocks.
+ *
+ * @param string $text     Text.
+ * @param array  $policies Policies.
+ * @return string
+ */
 function robots_append_blocks( string $text, array $policies ): string {
     $plan = robots_plan( $text, $policies );
     if ( !$plan['append'] ) {
@@ -152,8 +201,13 @@ function robots_append_blocks( string $text, array $policies ): string {
     return strlen( $text . $addition ) <= 500 * 1024 ? $text . $addition : $text;
 }
 
+/**
+ * Physical robots path.
+ *
+ * @return string
+ */
 function physical_robots_path(): string {
-    $roots = [];
+    $roots = array();
     if ( !empty( $_SERVER['DOCUMENT_ROOT'] ) && is_string( $_SERVER['DOCUMENT_ROOT'] ) ) {
         $roots[] = sanitize_text_field( wp_unslash( $_SERVER['DOCUMENT_ROOT'] ) );
     }
@@ -172,6 +226,13 @@ function physical_robots_path(): string {
     return '';
 }
 
+/**
+ * Crawler robots output.
+ *
+ * @param string $text      Text.
+ * @param mixed  $is_public Is public.
+ * @return string
+ */
 function crawler_robots_output( string $text, $is_public ): string {
     if ( !$is_public || !get_option( 'blog_public' ) || !output_enabled() || physical_robots_path()
         || !apply_filters( 'uibms_seo_robots_managed', true ) ) {
@@ -180,10 +241,16 @@ function crawler_robots_output( string $text, $is_public ): string {
     return robots_append_blocks( $text, crawler_effective_policies( settings() ) );
 }
 
+/**
+ * Native robots source.
+ *
+ * @param bool $include_plugin Include plugin.
+ * @return string|null
+ */
 function native_robots_source( bool $include_plugin = true ): ?string {
     // Local inspection only: never fetch a website on a frontend request.
     $physical = physical_robots_path();
-    if ( $physical !== '' ) {
+    if ( '' !== $physical ) {
         if ( !is_readable( $physical ) || filesize( $physical ) > 500 * 1024 ) {
             return null;
         }
@@ -216,17 +283,32 @@ function native_robots_source( bool $include_plugin = true ): ?string {
     return is_string( $text ) ? $text : null;
 }
 
+/**
+ * Robots path matches.
+ *
+ * @param string $rule Rule.
+ * @param string $path Path.
+ * @return bool
+ */
 function robots_path_matches( string $rule, string $path ): bool {
     $end = str_ends_with( $rule, '$' );
     $rule = $end ? substr( $rule, 0, -1 ) : $rule;
     $pattern = '~^' . str_replace( '\*', '.*', preg_quote( $rule, '~' ) ) . ( $end ? '$' : '' ) . '~sD';
     $matched = preg_match( $pattern, $path );
-    return $matched !== 0;
+    return 0 !== $matched;
 }
 
+/**
+ * Robots disallows url.
+ *
+ * @param string $text   Text.
+ * @param string $url    Url.
+ * @param array  $agents Agents.
+ * @return bool
+ */
 function robots_disallows_url( string $text, string $url, array $agents ): bool {
     $groups = robots_groups( $text );
-    if ( $groups === null ) {
+    if ( null === $groups ) {
         return true;
     }
     $parts = wp_parse_url( $url );
@@ -259,6 +341,9 @@ function robots_disallows_url( string $text, string $url, array $agents ): bool 
     return false;
 }
 
+/**
+ * Register crawler hooks.
+ */
 function register_crawler_hooks(): void {
     add_filter( 'robots_txt', __NAMESPACE__ . '\lazy_robots_output', PHP_INT_MAX, 2 );
 }

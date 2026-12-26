@@ -1,11 +1,27 @@
 <?php
+/**
+ * Settings-seo08 module for UIBMS SEO.
+ *
+ * @package UIBMS_SEO
+ */
+
 namespace UIBMS\SEO;
 
 defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/business.php';
 
+/**
+ * Business setting input.
+ *
+ * @param string $key         Key.
+ * @param string $label       Label.
+ * @param string $value       Value.
+ * @param string $type        Type.
+ * @param string $placeholder Placeholder.
+ * @param bool   $wide        Wide.
+ */
 function business_setting_input( string $key, string $label, string $value, string $type = 'text', string $placeholder = '', bool $wide = false ): void {
-    $id = 'uibms_business_' . str_replace( ['][', '[', ']'], '_', $key );
+    $id = 'uibms_business_' . str_replace( array('][', '[', ']'), '_', $key );
     ?>
     <div class="uibms-business-field<?php echo $wide ? ' uibms-business-field-wide' : ''; ?>">
         <label for="<?php echo esc_attr( $id ); ?>"><?php echo esc_html( $label ); ?></label>
@@ -14,6 +30,13 @@ function business_setting_input( string $key, string $label, string $value, stri
     <?php
 }
 
+/**
+ * Business setting lines.
+ *
+ * @param string $key    Key.
+ * @param array  $values Values.
+ * @param string $hint   Hint.
+ */
 function business_setting_lines( string $key, array $values, string $hint ): void {
     // The native row heading already provides the explicit visible label.
     ?>
@@ -22,11 +45,16 @@ function business_setting_lines( string $key, array $values, string $hint ): voi
     <?php
 }
 
+/**
+ * Business settings rows.
+ *
+ * @param array $options Options.
+ */
 function business_settings_rows( array $options ): void {
     $mode = (string) $options['identity_type'];
-    $business = sanitize_business_settings( $options['business'] ?? [], $mode );
-    $address = $business['address'] ?? [];
-    $labels = [
+    $business = sanitize_business_settings( $options['business'] ?? array(), $mode );
+    $address = $business['address'] ?? array();
+    $labels = array(
         'LocalBusiness' => __( 'General local business', 'uibms-seo' ),
         'Restaurant' => __( 'Restaurant', 'uibms-seo' ), 'Hotel' => __( 'Hotel', 'uibms-seo' ),
         'Store' => __( 'Retail store', 'uibms-seo' ), 'TravelAgency' => __( 'Travel agency', 'uibms-seo' ),
@@ -39,7 +67,7 @@ function business_settings_rows( array $options ): void {
         'EntertainmentBusiness' => __( 'Entertainment business', 'uibms-seo' ),
         'SportsActivityLocation' => __( 'Sports activity location', 'uibms-seo' ),
         'FinancialService' => __( 'Financial service', 'uibms-seo' ),
-    ];
+    );
     ?>
     <tr data-uibms-business-row="both"><th scope="row"><?php esc_html_e( 'Public business identity', 'uibms-seo' ); ?></th><td>
         <p class="description"><?php esc_html_e( 'Use only accurate information already visible on your website. Detailed markup appears on the homepage and eligible About or Contact pages. This does not manage Google Business Profile.', 'uibms-seo' ); ?></p>
@@ -58,10 +86,10 @@ function business_settings_rows( array $options ): void {
     </td></tr>
     <tr data-uibms-business-row="local"><th scope="row"><?php esc_html_e( 'Public business address', 'uibms-seo' ); ?></th><td>
         <div class="uibms-business-fields">
-            <?php foreach ( ['streetAddress' => __( 'Street address', 'uibms-seo' ), 'addressLocality' => __( 'City / locality', 'uibms-seo' ),
+            <?php foreach ( array('streetAddress' => __( 'Street address', 'uibms-seo' ), 'addressLocality' => __( 'City / locality', 'uibms-seo' ),
                 'addressRegion' => __( 'Region', 'uibms-seo' ), 'postalCode' => __( 'Postal code', 'uibms-seo' ),
-                'addressCountry' => __( 'Country (two-letter ISO code)', 'uibms-seo' )] as $key => $label ) : ?>
-                <?php business_setting_input( 'address][' . $key, $label, $address[$key] ?? '', 'text', '', $key === 'streetAddress' ); ?>
+                'addressCountry' => __( 'Country (two-letter ISO code)', 'uibms-seo' )) as $key => $label ) : ?>
+                <?php business_setting_input( 'address][' . $key, $label, $address[$key] ?? '', 'text', '', 'streetAddress' === $key ); ?>
             <?php endforeach; ?>
         </div>
         <p class="description"><?php esc_html_e( 'Street, locality and country are required for location markup. Never enter a private home address for a service-area business.', 'uibms-seo' ); ?></p>
@@ -100,7 +128,7 @@ function business_settings_rows( array $options ): void {
         <details class="uibms-business-week"><summary><?php esc_html_e( 'Configure regular weekly hours (optional)', 'uibms-seo' ); ?></summary>
             <p class="description"><?php esc_html_e( 'Leave unknown days unspecified. Use local time. Overnight hours may close on the following day. Up to two non-overlapping intervals per day; invalid or incomplete days are omitted. Holiday and seasonal exceptions are not inferred.', 'uibms-seo' ); ?></p>
             <?php
-            $day_labels = [
+            $day_labels = array(
                 'Monday' => __( 'Monday', 'uibms-seo' ),
                 'Tuesday' => __( 'Tuesday', 'uibms-seo' ),
                 'Wednesday' => __( 'Wednesday', 'uibms-seo' ),
@@ -108,9 +136,9 @@ function business_settings_rows( array $options ): void {
                 'Friday' => __( 'Friday', 'uibms-seo' ),
                 'Saturday' => __( 'Saturday', 'uibms-seo' ),
                 'Sunday' => __( 'Sunday', 'uibms-seo' ),
-            ];
+            );
             foreach ( business_days() as $day ) :
-                $row = $business['hours'][$day] ?? [];
+                $row = $business['hours'][$day] ?? array();
                 $day_label = $day_labels[$day] ?? $day;
             ?>
                 <fieldset data-uibms-business-hours>
@@ -118,13 +146,13 @@ function business_settings_rows( array $options ): void {
                     <div class="uibms-business-day">
                     <label for="uibms_hours_<?php echo esc_attr( $day ); ?>"><?php echo esc_html( $day_label ); ?><span class="screen-reader-text"> <?php esc_html_e( 'opening status', 'uibms-seo' ); ?></span></label>
                     <select id="uibms_hours_<?php echo esc_attr( $day ); ?>" data-uibms-hours-mode name="uibms_seo_settings[business][hours][<?php echo esc_attr( $day ); ?>][mode]">
-                        <?php foreach ( ['' => __( 'Not specified', 'uibms-seo' ), 'closed' => __( 'Closed', 'uibms-seo' ), 'all_day' => __( 'Open 24 hours', 'uibms-seo' ), 'open' => __( 'Custom hours', 'uibms-seo' )] as $value => $label ) : ?>
+                        <?php foreach ( array('' => __( 'Not specified', 'uibms-seo' ), 'closed' => __( 'Closed', 'uibms-seo' ), 'all_day' => __( 'Open 24 hours', 'uibms-seo' ), 'open' => __( 'Custom hours', 'uibms-seo' )) as $value => $label ) : ?>
                             <option value="<?php echo esc_attr( $value ); ?>" <?php selected( $row['mode'] ?? '', $value ); ?>><?php echo esc_html( $label ); ?></option>
                         <?php endforeach; ?>
                     </select>
                     </div>
                     <div class="uibms-business-intervals" data-uibms-hours-intervals>
-                        <?php foreach ( ['opens' => __( 'Opens', 'uibms-seo' ), 'closes' => __( 'Closes', 'uibms-seo' ), 'opens2' => __( 'Second opening (optional)', 'uibms-seo' ), 'closes2' => __( 'Second closing (optional)', 'uibms-seo' )] as $key => $label ) : ?>
+                        <?php foreach ( array('opens' => __( 'Opens', 'uibms-seo' ), 'closes' => __( 'Closes', 'uibms-seo' ), 'opens2' => __( 'Second opening (optional)', 'uibms-seo' ), 'closes2' => __( 'Second closing (optional)', 'uibms-seo' )) as $key => $label ) : ?>
                             <div class="uibms-business-field"><label for="uibms_hours_<?php echo esc_attr( $day . '_' . $key ); ?>"><?php echo esc_html( $label ); ?></label>
                                 <input id="uibms_hours_<?php echo esc_attr( $day . '_' . $key ); ?>" type="time" name="uibms_seo_settings[business][hours][<?php echo esc_attr( $day ); ?>][<?php echo esc_attr( $key ); ?>]" value="<?php echo esc_attr( $row[$key] ?? '' ); ?>"></div>
                         <?php endforeach; ?>
