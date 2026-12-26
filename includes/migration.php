@@ -1,14 +1,32 @@
 <?php
+/**
+ * Migration module for UIBMS SEO.
+ *
+ * @package UIBMS_SEO
+ */
+
 namespace UIBMS\SEO;
 
 defined( 'ABSPATH' ) || exit;
 
 const MIGRATION_BATCH = 40;
 
+/**
+ * Migration empty counts.
+ *
+ * @return array
+ */
 function migration_empty_counts(): array {
-    return ['objects' => 0, 'mapped' => [], 'preserved' => [], 'imported' => [], 'unsupported' => [], 'failed' => 0];
+    return array('objects' => 0, 'mapped' => array(), 'preserved' => array(), 'imported' => array(), 'unsupported' => array(), 'failed' => 0);
 }
 
+/**
+ * Migration count.
+ *
+ * @param mixed  $counts Counts.
+ * @param string $bucket Bucket.
+ * @param string $key    Key.
+ */
 function migration_count( array &$counts, string $bucket, string $key ): void {
     // Limit report size even if another plugin has created arbitrary source keys.
     if ( !isset( $counts[$bucket][$key] ) && count( $counts[$bucket] ) >= 80 ) {
@@ -17,21 +35,34 @@ function migration_count( array &$counts, string $bucket, string $key ): void {
     $counts[$bucket][$key] = ( $counts[$bucket][$key] ?? 0 ) + 1;
 }
 
+/**
+ * Migration source fields.
+ *
+ * @param string $kind Kind.
+ * @return array
+ */
 function migration_source_fields( string $kind ): array {
-    $map = [
+    $map = array(
         'rank_math_title' => '_uibms_seo_title',
         'rank_math_description' => '_uibms_seo_description',
         'rank_math_canonical_url' => '_uibms_seo_canonical',
-    ];
-    if ( $kind === 'post' ) {
-        $map += [
+    );
+    if ( 'post' === $kind ) {
+        $map += array(
             'rank_math_facebook_title' => '_uibms_seo_social_title',
             'rank_math_facebook_description' => '_uibms_seo_social_description',
-        ];
+        );
     }
     return $map;
 }
 
+/**
+ * Migration literal.
+ *
+ * @param mixed  $value Value.
+ * @param string $kind  Kind.
+ * @return string|null
+ */
 function migration_literal( $value, string $kind ): ?string {
     if ( !is_string( $value ) || trim( $value ) === '' ) {
         return null;
@@ -41,20 +72,26 @@ function migration_literal( $value, string $kind ): ?string {
         return null;
     }
     $clean = sanitize_value( $kind, $value );
-    if ( !is_string( $clean ) || $clean === '' ) {
+    if ( !is_string( $clean ) || '' === $clean ) {
         return null;
     }
     // No silent loss of malformed URL or HTML-bearing values.
-    if ( $kind === 'url' && $clean !== trim( $value ) ) {
+    if ( 'url' === $kind && $clean !== trim( $value ) ) {
         return null;
     }
     return $clean;
 }
 
+/**
+ * Migration robot values.
+ *
+ * @param mixed $value Value.
+ * @return array
+ */
 function migration_robot_values( $value ): array {
-    $result = ['values' => [], 'unsupported' => false];
+    $result = array('values' => array(), 'unsupported' => false);
     if ( !is_array( $value ) ) {
-        if ( $value === '' || $value === null ) {
+        if ( '' === $value || null === $value ) {
             return $result;
         }
         // Some installations store a comma-separated scalar.
@@ -70,11 +107,11 @@ function migration_robot_values( $value ): array {
             continue;
         }
         $directive = strtolower( trim( $directive ) );
-        if ( $directive === 'noindex' ) {
+        if ( 'noindex' === $directive ) {
             $result['values']['_uibms_seo_index'] = 'noindex';
-        } elseif ( $directive === 'nofollow' ) {
+        } elseif ( 'nofollow' === $directive ) {
             $result['values']['_uibms_seo_follow'] = 'nofollow';
-        } elseif ( $directive !== '' ) {
+        } elseif ( '' !== $directive ) {
             // Explicit index/follow and other directives cannot be copied
             // safely into an inherit-or-restrict model.
             $result['unsupported'] = true;
@@ -83,16 +120,29 @@ function migration_robot_values( $value ): array {
     return $result;
 }
 
+/**
+ * Migration nonempty.
+ *
+ * @param mixed $value Value.
+ * @return bool
+ */
 function migration_nonempty( $value ): bool {
-    return $value !== '' && $value !== null && $value !== false && $value !== [] && $value !== '0' && $value !== 0;
+    return '' !== $value && null !== $value && false !== $value && $value !== array() && '0' !== $value && 0 !== $value;
 }
 
+/**
+ * Migration plan.
+ *
+ * @param string $kind Kind.
+ * @param int    $id   Id.
+ * @return array
+ */
 function migration_plan( string $kind, int $id ): array {
     $source = get_metadata( $kind, $id );
-    $fields = $kind === 'post' ? fields() : term_fields();
-    $values = [];
-    $unsupported = [];
-    $handled = [];
+    $fields = 'post' === $kind ? fields() : term_fields();
+    $values = array();
+    $unsupported = array();
+    $handled = array();
     $read = static function ( string $key ) use ( $source, &$unsupported, &$handled ) {
         $handled[$key] = true;
         if ( !isset( $source[$key] ) || !is_array( $source[$key] ) ) {
@@ -110,7 +160,7 @@ function migration_plan( string $kind, int $id ): array {
             continue;
         }
         $clean = migration_literal( $value, $fields[$to] );
-        if ( $clean === null ) {
+        if ( null === $clean ) {
             $unsupported[$from] = true;
         } else {
             $values[$to] = $clean;
@@ -121,7 +171,7 @@ function migration_plan( string $kind, int $id ): array {
     if ( $robots['unsupported'] ) {
         $unsupported['rank_math_robots (partially or not mapped)'] = true;
     }
-    if ( $kind === 'post' ) {
+    if ( 'post' === $kind ) {
         $image_id = $read( 'rank_math_facebook_image_id' );
         $image_url = $read( 'rank_math_facebook_image' );
         $id_value = is_scalar( $image_id ) && ctype_digit( (string) $image_id ) ? (int) $image_id : 0;
@@ -151,26 +201,42 @@ function migration_plan( string $kind, int $id ): array {
             }
         }
     }
-    return ['values' => $values, 'unsupported' => array_keys( $unsupported )];
+    return array('values' => $values, 'unsupported' => array_keys( $unsupported ));
 }
 
+/**
+ * Migration eligible.
+ *
+ * @param string $kind Kind.
+ * @param int    $id   Id.
+ * @return bool
+ */
 function migration_eligible( string $kind, int $id ): bool {
-    if ( $kind === 'post' ) {
+    if ( 'post' === $kind ) {
         $post = get_post( $id );
         return $post instanceof \WP_Post && eligible_type( $post->post_type )
-            && !in_array( $post->post_status, ['auto-draft', 'trash', 'inherit'], true )
+            && !in_array( $post->post_status, array('auto-draft', 'trash', 'inherit'), true )
             && current_user_can( 'edit_post', $id );
     }
     $term = get_term( $id );
     return $term instanceof \WP_Term && eligible_taxonomy( $term->taxonomy ) && current_user_can( 'edit_term', $id );
 }
 
+/**
+ * Migration ids.
+ *
+ * @param string $kind   Kind.
+ * @param int    $cursor Cursor.
+ * @return array
+ *
+ * @throws \RuntimeException When migration state or query fails.
+ */
 function migration_ids( string $kind, int $cursor ): array {
     global $wpdb;
     // Cursor-based enumeration of only objects with Rank Math metadata.
     // The table and column names are selected exclusively from WP internals.
-    $table = $kind === 'post' ? $wpdb->postmeta : $wpdb->termmeta;
-    $column = $kind === 'post' ? 'post_id' : 'term_id';
+    $table = 'post' === $kind ? $wpdb->postmeta : $wpdb->termmeta;
+    $column = 'post' === $kind ? 'post_id' : 'term_id';
     // Read live migration source data; caching could omit recent changes.
     // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Live cursor scan of Rank Math metadata.
     $ids = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT %i FROM %i WHERE %i > %d AND meta_key LIKE %s ORDER BY %i ASC LIMIT %d',
@@ -181,10 +247,15 @@ function migration_ids( string $kind, int $cursor ): array {
     return array_map( 'intval', $ids );
 }
 
+/**
+ * Migration global warnings.
+ *
+ * @return array
+ */
 function migration_global_warnings(): array {
     global $wpdb;
-    $warnings = [];
-    foreach ( ['rank-math-options-titles', 'rank-math-options-general', 'rank-math-options-sitemap', 'rank_math_modules'] as $name ) {
+    $warnings = array();
+    foreach ( array('rank-math-options-titles', 'rank-math-options-general', 'rank-math-options-sitemap', 'rank_math_modules') as $name ) {
         if ( get_option( $name, false ) !== false ) {
             $warnings[$name] = __( 'Global settings present; not imported. Review templates, indexing defaults, sitemap exclusions, verification and identity before switching.', 'uibms-seo' );
         }
@@ -196,7 +267,7 @@ function migration_global_warnings(): array {
         if ( $exists === $table ) {
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Live count of Rank Math redirect records.
             $total = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) );
-            $warnings['redirects'] = $total === null
+            $warnings['redirects'] = null === $total
                 ? __( 'Rank Math redirect table detected; count unavailable. Verify all redirects separately.', 'uibms-seo' )
                 /* translators: %d: total number of Rank Math redirect records detected. */
                 : sprintf( __( '%d Rank Math redirect records detected (including inactive records). No redirects are imported. Preserve required redirects independently before switching.', 'uibms-seo' ), (int) $total );
@@ -207,6 +278,15 @@ function migration_global_warnings(): array {
     return $warnings;
 }
 
+/**
+ * Migration step.
+ *
+ * @param array $state State.
+ * @param bool  $write Write.
+ * @return array
+ *
+ * @throws \RuntimeException When migration state or query fails.
+ */
 function migration_step( array $state, bool $write ): array {
     // A competing SEO plugin or an explicitly paused output state is required.
     // This also prevents optional IndexNow from notifying during an import.
@@ -217,7 +297,7 @@ function migration_step( array $state, bool $write ): array {
     $ids = migration_ids( $kind, (int) $state['cursor'] );
     foreach ( $ids as $id ) {
         $state['cursor'] = $id;
-        $state['counts']['objects']++;
+        ++$state['counts']['objects'];
         if ( !migration_eligible( $kind, $id ) ) {
             migration_count( $state['counts'], 'unsupported', 'Ineligible or inaccessible object' );
             continue;
@@ -246,12 +326,12 @@ function migration_step( array $state, bool $write ): array {
             } elseif ( metadata_exists( $kind, $id, $key ) ) {
                 migration_count( $state['counts'], 'preserved', $key );
             } else {
-                $state['counts']['failed']++;
+                ++$state['counts']['failed'];
             }
         }
     }
     if ( count( $ids ) < MIGRATION_BATCH ) {
-        if ( $kind === 'post' ) {
+        if ( 'post' === $kind ) {
             $state['kind'] = 'term';
             $state['cursor'] = 0;
         } else {
@@ -261,36 +341,52 @@ function migration_step( array $state, bool $write ): array {
     return $state;
 }
 
+/**
+ * Migration transient.
+ *
+ * @return string
+ */
 function migration_transient(): string {
     return 'uibms_seo_migration_' . get_current_user_id();
 }
 
+/**
+ * Migration initial.
+ *
+ * @param string $phase Phase.
+ * @return array
+ */
 function migration_initial( string $phase ): array {
-    return ['phase' => $phase, 'token' => wp_generate_uuid4(), 'kind' => 'post', 'cursor' => 0,
-        'counts' => migration_empty_counts(), 'warnings' => migration_global_warnings()];
+    return array('phase' => $phase, 'token' => wp_generate_uuid4(), 'kind' => 'post', 'cursor' => 0,
+        'counts' => migration_empty_counts(), 'warnings' => migration_global_warnings());
 }
 
+/**
+ * Migration ajax.
+ *
+ * @throws \RuntimeException When migration state or query fails.
+ */
 function migration_ajax(): void {
     if ( !current_user_can( 'manage_options' ) ) {
-        wp_send_json_error( ['message' => __( 'Permission denied.', 'uibms-seo' )], 403 );
+        wp_send_json_error( array('message' => __( 'Permission denied.', 'uibms-seo' )), 403 );
     }
     check_ajax_referer( 'uibms_seo_migration', 'nonce' );
     $command = isset( $_POST['command'] ) && is_string( $_POST['command'] ) ? sanitize_key( wp_unslash( $_POST['command'] ) ) : '';
     $token = isset( $_POST['token'] ) && is_string( $_POST['token'] ) ? sanitize_text_field( wp_unslash( $_POST['token'] ) ) : '';
     $state = get_transient( migration_transient() );
     try {
-        if ( $command === 'scan_start' ) {
+        if ( 'scan_start' === $command ) {
             $state = migration_initial( 'scanning' );
         } elseif ( !is_array( $state ) || !hash_equals( (string) ( $state['token'] ?? '' ), $token ) ) {
             throw new \RuntimeException( 'Scan expired or changed. Start a new scan.' );
-        } elseif ( $command === 'scan_next' && $state['phase'] === 'scanning' ) {
+        } elseif ( 'scan_next' === $command && 'scanning' === $state['phase'] ) {
             $state = migration_step( $state, false );
-        } elseif ( $command === 'import_start' && $state['phase'] === 'scanned' ) {
+        } elseif ( 'import_start' === $command && 'scanned' === $state['phase'] ) {
             if ( output_enabled() || ( !isset( $_POST['confirmed'] ) || !is_string( $_POST['confirmed'] ) || sanitize_text_field( wp_unslash( $_POST['confirmed'] ) ) !== '1' ) ) {
                 throw new \RuntimeException( 'Confirm the scan and pause UIBMS SEO output before importing.' );
             }
             $state = migration_initial( 'importing' );
-        } elseif ( $command === 'import_next' && $state['phase'] === 'importing' ) {
+        } elseif ( 'import_next' === $command && 'importing' === $state['phase'] ) {
             $state = migration_step( $state, true );
         } else {
             throw new \RuntimeException( 'Invalid migration step. Start a new scan.' );
@@ -299,10 +395,13 @@ function migration_ajax(): void {
         set_transient( migration_transient(), $state, HOUR_IN_SECONDS );
         wp_send_json_success( $state );
     } catch ( \RuntimeException $error ) {
-        wp_send_json_error( ['message' => $error->getMessage()], 409 );
+        wp_send_json_error( array('message' => $error->getMessage()), 409 );
     }
 }
 
+/**
+ * Migration section.
+ */
 function migration_section(): void {
     ?>
     <details class="uibms-seo-section uibms-seo-migration" data-uibms-migration data-url="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'uibms_seo_migration' ) ); ?>">
@@ -320,6 +419,9 @@ function migration_section(): void {
     <?php
 }
 
+/**
+ * Register migration hooks.
+ */
 function register_migration_hooks(): void {
     if ( is_admin() ) {
         add_action( 'wp_ajax_uibms_seo_migration', __NAMESPACE__ . '\migration_ajax' );
