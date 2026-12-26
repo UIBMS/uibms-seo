@@ -28,22 +28,38 @@ require_once __DIR__ . '/includes/schema.php';
 require_once __DIR__ . '/includes/archives.php';
 require_once __DIR__ . '/includes/sitemaps.php';
 
+/**
+ * Load crawler module.
+ */
 function load_crawler_module(): void {
     require_once __DIR__ . '/includes/crawlers.php';
 }
 
+/**
+ * Load discovery modules.
+ */
 function load_discovery_modules(): void {
     load_crawler_module();
     require_once __DIR__ . '/includes/discovery.php';
     require_once __DIR__ . '/includes/indexnow.php';
 }
 
+/**
+ * Load settings modules.
+ */
 function load_settings_modules(): void {
     require_once __DIR__ . '/includes/settings-seo02.php';
     require_once __DIR__ . '/includes/settings-seo03.php';
     load_discovery_modules();
 }
 
+/**
+ * Lazy robots output.
+ *
+ * @param string $text      Text.
+ * @param mixed  $is_public Is public.
+ * @return string
+ */
 function lazy_robots_output( string $text, $is_public ): string {
     if ( !$is_public || !get_option( 'blog_public' ) || !output_enabled() ) {
         return $text;
@@ -52,13 +68,18 @@ function lazy_robots_output( string $text, $is_public ): string {
     return crawler_robots_output( $text, $is_public );
 }
 
+/**
+ * Maybe discovery endpoint.
+ */
 function maybe_discovery_endpoint(): void {
     $method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] )
         ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) )
         : '';
-    if ( !is_404() || !in_array( $method, ['GET', 'HEAD'], true )
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public read-only discovery endpoint check; verifies no query args are present.
-        || !empty( $_SERVER['QUERY_STRING'] ) || !empty( $_GET ) ) {
+    $request_uri = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] )
+        ? sanitize_url( wp_unslash( $_SERVER['REQUEST_URI'] ) )
+        : '';
+    if ( !is_404() || !in_array( $method, array( 'GET', 'HEAD' ), true )
+        || !empty( $_SERVER['QUERY_STRING'] ) || null !== wp_parse_url( $request_uri, PHP_URL_QUERY ) ) {
         return;
     }
     $options = settings();

@@ -1,43 +1,67 @@
 <?php
+/**
+ * Admin module for UIBMS SEO.
+ *
+ * @package UIBMS_SEO
+ */
+
 namespace UIBMS\SEO;
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Sanitize settings.
+ *
+ * @param mixed $input Input.
+ * @return array
+ */
 function sanitize_settings( $input ): array {
     load_settings_modules();
-    $input = is_array( $input ) ? $input : [];
+    $input = is_array( $input ) ? $input : array();
     $result = settings();
     $result['output_enabled'] = !empty( $input['output_enabled'] ) && !conflicts();
-    foreach ( ['title_template', 'description_template'] as $key ) {
+    foreach ( array('title_template', 'description_template') as $key ) {
         $value = isset( $input[$key] ) && is_string( $input[$key] ) ? sanitize_text_field( $input[$key] ) : '';
-        $result[$key] = $value !== '' ? $value : defaults()[$key];
+        $result[$key] = '' !== $value ? $value : defaults()[$key];
     }
     $result['social_image'] = sanitize_value( 'image', $input['social_image'] ?? 0 );
     return sanitize_seo03_settings( $input, sanitize_seo02_settings( $input, $result ) );
 }
 
+/**
+ * Register settings.
+ */
 function register_settings(): void {
-    register_setting( 'uibms_seo', SETTINGS_KEY, [
+    register_setting( 'uibms_seo', SETTINGS_KEY, array(
         'type' => 'array',
         'default' => defaults(),
         'sanitize_callback' => __NAMESPACE__ . '\sanitize_settings',
-    ] );
+    ) );
 }
 
+/**
+ * Register settings page.
+ */
 function register_settings_page(): void {
     add_options_page( __( 'SEO Settings', 'uibms-seo' ), __( 'SEO', 'uibms-seo' ), 'manage_options', 'uibms-seo', __NAMESPACE__ . '\settings_page' );
 }
 
+/**
+ * Conflict notice.
+ */
 function conflict_notice(): void {
     $names = conflicts();
     if ( $names ) {
         /* translators: %s: comma-separated list of active competing SEO plugin names. */
         echo '<p class="notice notice-warning inline">' . esc_html( sprintf( __( 'Metadata output is paused because another SEO plugin is active: %s. Your UIBMS SEO settings can still be edited. Do not switch ownership before reviewing existing metadata and redirects.', 'uibms-seo' ), implode( ', ', $names ) ) ) . '</p>';
     } elseif ( !output_enabled() ) {
-        echo '<p class="notice notice-warning inline">' . esc_html__( 'Metadata output is paused. Review existing SEO settings and redirects before enabling it in Settings → SEO.', 'uibms-seo' ) . '</p>';
-    }
+            echo '<p class="notice notice-warning inline">' . esc_html__( 'Metadata output is paused. Review existing SEO settings and redirects before enabling it in Settings → SEO.', 'uibms-seo' ) . '</p>';
+        }
 }
 
+/**
+ * Settings page.
+ */
 function settings_page(): void {
     if ( !current_user_can( 'manage_options' ) ) {
         return;
@@ -69,7 +93,7 @@ function settings_page(): void {
             <details class="uibms-seo-section">
                 <summary><strong><?php esc_html_e( 'Metadata', 'uibms-seo' ); ?></strong></summary>
                 <table class="form-table" role="presentation">
-                    <?php foreach ( ['title_template' => __( 'Title template', 'uibms-seo' ), 'description_template' => __( 'Description template', 'uibms-seo' )] as $key => $label ) : ?>
+                    <?php foreach ( array('title_template' => __( 'Title template', 'uibms-seo' ), 'description_template' => __( 'Description template', 'uibms-seo' )) as $key => $label ) : ?>
                         <tr><th scope="row"><label for="<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th>
                         <td><input class="regular-text" type="text" id="<?php echo esc_attr( $key ); ?>" name="uibms_seo_settings[<?php echo esc_attr( $key ); ?>]" value="<?php echo esc_attr( $options[$key] ); ?>" placeholder="<?php echo esc_attr( defaults()[$key] ); ?>"></td></tr>
                     <?php endforeach; ?>
@@ -96,52 +120,82 @@ function settings_page(): void {
     <?php
 }
 
+/**
+ * Image control.
+ *
+ * @param string $name Name.
+ * @param int    $id   Id.
+ */
 function image_control( string $name, int $id ): void {
     ?>
     <div data-uibms-image>
         <input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( (string) $id ); ?>" data-uibms-image-id>
-        <p data-uibms-image-preview><?php if ( $id ) { echo wp_get_attachment_image( $id, 'thumbnail' ); } ?></p>
+        <p data-uibms-image-preview><?php if ( $id ) {
+            echo wp_get_attachment_image( $id, 'thumbnail' );
+        } ?></p>
         <button type="button" class="button" data-uibms-image-select><?php esc_html_e( 'Select image', 'uibms-seo' ); ?></button>
-        <button type="button" class="button-link" data-uibms-image-remove <?php if ( !$id ) { echo 'hidden'; } ?>><?php esc_html_e( 'Reset to automatic', 'uibms-seo' ); ?></button>
+        <button type="button" class="button-link" data-uibms-image-remove <?php if ( !$id ) {
+            echo 'hidden';
+        } ?>><?php esc_html_e( 'Reset to automatic', 'uibms-seo' ); ?></button>
     </div>
     <?php
 }
 
+/**
+ * Editor supports panel.
+ *
+ * @param mixed $post Post.
+ * @return bool
+ */
 function editor_supports_panel( $post ): bool {
     return $post instanceof \WP_Post && rest_meta_supported( $post->post_type )
         && function_exists( 'use_block_editor_for_post' ) && use_block_editor_for_post( $post );
 }
 
+/**
+ * Enqueue editor.
+ */
 function enqueue_editor(): void {
     $screen = get_current_screen();
-    if ( !$screen || $screen->base !== 'post' || !rest_meta_supported( (string) $screen->post_type ) ) {
+    if ( !$screen || 'post' !== $screen->base || !rest_meta_supported( (string) $screen->post_type ) ) {
         return;
     }
     wp_enqueue_script( 'uibms-seo-editor', plugins_url( 'assets/editor.js', FILE ),
-        ['wp-plugins', 'wp-edit-post', 'wp-editor', 'wp-element', 'wp-components', 'wp-data', 'wp-block-editor', 'wp-api-fetch', 'wp-i18n'], VERSION, true );
-    wp_localize_script( 'uibms-seo-editor', 'uibmsSEO', ['outputEnabled' => output_enabled() ? '1' : '0', 'schema' => schema_ui_config(), 'previewNeedsContent' => ( str_contains( settings()['title_template'], '{excerpt}' ) || str_contains( settings()['description_template'], '{excerpt}' ) ) ? '1' : '0'] );
+        array('wp-plugins', 'wp-edit-post', 'wp-editor', 'wp-element', 'wp-components', 'wp-data', 'wp-block-editor', 'wp-api-fetch', 'wp-i18n'), VERSION, true );
+    wp_localize_script( 'uibms-seo-editor', 'uibmsSEO', array('outputEnabled' => output_enabled() ? '1' : '0', 'schema' => schema_ui_config(), 'previewNeedsContent' => ( str_contains( settings()['title_template'], '{excerpt}' ) || str_contains( settings()['description_template'], '{excerpt}' ) ) ? '1' : '0') );
     wp_set_script_translations( 'uibms-seo-editor', 'uibms-seo' );
 }
 
+/**
+ * Enqueue admin assets.
+ *
+ * @param string $hook Hook.
+ */
 function enqueue_admin_assets( string $hook ): void {
     $screen = get_current_screen();
     $post = $GLOBALS['post'] ?? null;
-    $settings_screen = $hook === 'settings_page_uibms-seo';
-    $classic = $screen && $screen->base === 'post' && $post instanceof \WP_Post
+    $settings_screen = 'settings_page_uibms-seo' === $hook;
+    $classic = $screen && 'post' === $screen->base && $post instanceof \WP_Post
         && eligible_type( $post->post_type ) && !editor_supports_panel( $post );
     if ( !$settings_screen && !$classic ) {
         return;
     }
     if ( $settings_screen ) {
-        wp_enqueue_style( 'uibms-seo-settings', plugins_url( 'assets/settings.css', FILE ), [], VERSION );
-        wp_enqueue_script( 'uibms-seo-migration', plugins_url( 'assets/migration.js', FILE ), ['wp-i18n'], VERSION, true );
+        wp_enqueue_style( 'uibms-seo-settings', plugins_url( 'assets/settings.css', FILE ), array(), VERSION );
+        wp_enqueue_script( 'uibms-seo-migration', plugins_url( 'assets/migration.js', FILE ), array('wp-i18n'), VERSION, true );
         wp_set_script_translations( 'uibms-seo-migration', 'uibms-seo' );
     }
     wp_enqueue_media();
-    wp_enqueue_script( 'uibms-seo-admin', plugins_url( 'assets/admin.js', FILE ), ['wp-api-fetch', 'wp-i18n'], VERSION, true );
+    wp_enqueue_script( 'uibms-seo-admin', plugins_url( 'assets/admin.js', FILE ), array('wp-api-fetch', 'wp-i18n'), VERSION, true );
     wp_set_script_translations( 'uibms-seo-admin', 'uibms-seo' );
 }
 
+/**
+ * Register classic box.
+ *
+ * @param string $type Type.
+ * @param mixed  $post Post.
+ */
 function register_classic_box( string $type, $post ): void {
     if ( !eligible_type( $type ) || !$post instanceof \WP_Post || editor_supports_panel( $post ) ) {
         return;
@@ -149,6 +203,11 @@ function register_classic_box( string $type, $post ): void {
     add_meta_box( 'uibms-seo', __( 'SEO', 'uibms-seo' ), __NAMESPACE__ . '\classic_box', $type, 'normal', 'default' );
 }
 
+/**
+ * Classic box.
+ *
+ * @param \WP_Post $post Post.
+ */
 function classic_box( \WP_Post $post ): void {
     require_once __DIR__ . '/settings-seo02.php';
     $meta = read_meta( $post->ID );
@@ -177,7 +236,7 @@ function classic_box( \WP_Post $post ): void {
         <?php classic_schema_controls( $post, $meta ); ?>
         <details><summary><?php esc_html_e( 'Advanced', 'uibms-seo' ); ?></summary>
             <?php classic_text( $meta, '_uibms_seo_canonical', __( 'Canonical URL', 'uibms-seo' ), __( 'Automatic', 'uibms-seo' ) ); ?>
-            <?php foreach ( ['_uibms_seo_index' => [__( 'Indexing', 'uibms-seo' ), 'noindex', __( 'Do not index', 'uibms-seo' )], '_uibms_seo_follow' => [__( 'Following links', 'uibms-seo' ), 'nofollow', __( 'Do not follow', 'uibms-seo' )]] as $key => $field ) : ?>
+            <?php foreach ( array('_uibms_seo_index' => array(__( 'Indexing', 'uibms-seo' ), 'noindex', __( 'Do not index', 'uibms-seo' )), '_uibms_seo_follow' => array(__( 'Following links', 'uibms-seo' ), 'nofollow', __( 'Do not follow', 'uibms-seo' ))) as $key => $field ) : ?>
                 <p><label for="<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $field[0] ); ?></label><br>
                     <select id="<?php echo esc_attr( $key ); ?>" name="uibms_meta[<?php echo esc_attr( $key ); ?>]">
                         <option value=""><?php esc_html_e( 'Inherit', 'uibms-seo' ); ?></option>
@@ -195,15 +254,21 @@ function classic_box( \WP_Post $post ): void {
     <?php
 }
 
+/**
+ * Classic count.
+ *
+ * @param string $field Field.
+ * @param string $value Value.
+ */
 function classic_count( string $field, string $value ): void {
     $count = preg_match_all( '/./us', $value );
-    $count = $count === false ? strlen( $value ) : $count;
-    $description = $field === 'description';
+    $count = false === $count ? strlen( $value ) : $count;
+    $description = 'description' === $field;
     $min = $description ? 70 : 30;
     $max = $description ? 160 : 60;
     $color = '#50575e';
     $message = __( 'Short, but may be sufficient', 'uibms-seo' );
-    if ( $count === 0 ) {
+    if ( 0 === $count ) {
         $message = $description ? __( 'No description', 'uibms-seo' ) : __( 'Missing resolved title', 'uibms-seo' );
         $color = $description ? '#50575e' : '#b32d2e';
     } elseif ( $count > $max ) {
@@ -222,6 +287,15 @@ function classic_count( string $field, string $value ): void {
     );
 }
 
+/**
+ * Classic text.
+ *
+ * @param array  $meta        Meta.
+ * @param string $key         Key.
+ * @param string $label       Label.
+ * @param string $placeholder Placeholder.
+ * @param bool   $textarea    Textarea.
+ */
 function classic_text( array $meta, string $key, string $label, string $placeholder, bool $textarea = false ): void {
     ?>
     <p><label for="<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label><br>
@@ -234,6 +308,12 @@ function classic_text( array $meta, string $key, string $label, string $placehol
     <?php
 }
 
+/**
+ * Save classic metadata.
+ *
+ * @param int      $id   Id.
+ * @param \WP_Post $post Post.
+ */
 function save_classic_metadata( int $id, \WP_Post $post ): void {
     if ( !eligible_type( $post->post_type ) || wp_is_post_revision( $id ) || wp_is_post_autosave( $id )
         || !current_user_can( 'edit_post', $id ) || !isset( $_POST['uibms_seo_nonce'], $_POST['uibms_meta'] )
@@ -241,14 +321,13 @@ function save_classic_metadata( int $id, \WP_Post $post ): void {
         || !wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['uibms_seo_nonce'] ) ), 'uibms_seo_save' ) ) {
         return;
     }
-    // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Nonce verified above; each field is sanitized via sanitize_value().
-    $values = wp_unslash( $_POST['uibms_meta'] );
     foreach ( fields() as $key => $kind ) {
-        if ( !array_key_exists( $key, $values ) ) {
+        if ( !isset( $_POST['uibms_meta'][ $key ] ) || !is_string( $_POST['uibms_meta'][ $key ] ) ) {
             continue;
         }
-        $value = sanitize_value( $kind, $values[$key] );
-        if ( $value === '' || $value === 0 ) {
+        $raw_value = sanitize_textarea_field( wp_unslash( $_POST['uibms_meta'][ $key ] ) );
+        $value     = sanitize_value( $kind, $raw_value );
+        if ( '' === $value || 0 === $value ) {
             delete_post_meta( $id, $key );
         } else {
             // Metadata API unslashes input; preserve literal backslashes in saved values.

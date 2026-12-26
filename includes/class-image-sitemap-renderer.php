@@ -1,10 +1,23 @@
 <?php
+/**
+ * Class-image-sitemap-renderer module for UIBMS SEO.
+ *
+ * @package UIBMS_SEO
+ */
+
 namespace UIBMS\SEO;
 
 defined( 'ABSPATH' ) || exit;
 
-// Core still owns sitemap URLs, pagination, status handling and normal XML.
+/**
+ * Core still owns sitemap URLs, pagination, status handling and normal XML.
+ */
 final class Image_Sitemap_Renderer extends \WP_Sitemaps_Renderer {
+    /**
+     * Render sitemap.
+     *
+     * @param mixed $url_list Url list.
+     */
     public function render_sitemap( $url_list ) {
         $url_list = array_values( array_filter( $url_list, static fn( $item ) => empty( $item['_uibms_exclude'] ) ) );
         if ( !$url_list ) {
@@ -13,14 +26,19 @@ final class Image_Sitemap_Renderer extends \WP_Sitemaps_Renderer {
         parent::render_sitemap( $url_list );
     }
 
+    /**
+     * Get sitemap xml.
+     *
+     * @param mixed $url_list Url list.
+     */
     public function get_sitemap_xml( $url_list ) {
-        $entries = [];
-        $images = [];
+        $entries = array();
+        $images = array();
         foreach ( $url_list as $item ) {
             if ( !empty( $item['_uibms_exclude'] ) ) {
                 continue;
             }
-            $images[] = (array) ( $item['_uibms_images'] ?? [] );
+            $images[] = (array) ( $item['_uibms_images'] ?? array() );
             unset( $item['_uibms_exclude'], $item['_uibms_images'] );
             $entries[] = $item;
         }
@@ -37,7 +55,7 @@ final class Image_Sitemap_Renderer extends \WP_Sitemaps_Renderer {
         $document->documentElement->setAttributeNS( 'http://www.w3.org/2000/xmlns/', 'xmlns:image', $ns );
         $nodes = $document->getElementsByTagNameNS( 'http://www.sitemaps.org/schemas/sitemap/0.9', 'url' );
         foreach ( $nodes as $index => $node ) {
-            foreach ( $images[$index] ?? [] as $url ) {
+            foreach ( $images[$index] ?? array() as $url ) {
                 if ( !absolute_url( $url ) ) {
                     continue;
                 }
